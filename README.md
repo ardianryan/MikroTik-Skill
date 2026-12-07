@@ -35,7 +35,7 @@
 3. [Safety, Encryption & Guarded Execution Model](#safety-encryption--guarded-execution-model)
 4. [Architecture Overview](#architecture-overview)
 5. [Installation (Git-First & Native Desktop)](#installation-git-first--native-desktop)
-6. [Desktop GUI Guide (Dual Mode + Winbox 1:1 Pro)](#desktop-gui-guide-dual-mode--winbox-11-pro)
+6. [Desktop GUI Guide (Adaptive NOC Studio + Winbox Explorer)](#desktop-gui-guide-adaptive-noc-studio--winbox-explorer)
 7. [Terminal UI (`mtik`) & CLI Reference](#terminal-ui-mtik--cli-reference)
 8. [AI Agent Integration (`mtik-mcp` & OpenAPI)](#ai-agent-integration-mtik-mcp--openapi)
 9. [Enterprise Runbooks & Knowledge Engine](#enterprise-runbooks--knowledge-engine)
@@ -186,6 +186,14 @@ npm --prefix apps/desktop run tauri build
 
 Prebuilt installers across **Windows**, **macOS (Apple Silicon / Intel)**, and **Linux** are built automatically by GitHub Actions in [desktop-release.yml](./.github/workflows/desktop-release.yml) whenever a release tag (`v*`) is pushed or dispatched.
 
+> [!NOTE]
+> **First-Launch on macOS & Windows (Open-Source Unsigned Releases):**  
+> Until Apple Developer Notarization secrets (`APPLE_CERTIFICATE`, `APPLE_ID`, `APPLE_TEAM_ID`) are configured in repository secrets, browsers attach macOS `com.apple.quarantine` to downloaded `.dmg` files, which causes Finder on Apple Silicon to display *"is damaged and can't be opened"*. After dragging `MikroTik NetDevOps.app` into `/Applications`, clear the browser quarantine attribute once:
+> ```bash
+> xattr -cr "/Applications/MikroTik NetDevOps.app"
+> ```
+> On Windows SmartScreen, choose **More info -> Run anyway**. Local source builds (`npm --prefix apps/desktop run tauri build`) are unaffected.
+
 ### Credential Configuration (`.env` Optional)
 
 You can onboard routers interactively in Desktop/TUI Gateway (saved encrypted to `~/.mikrotik-skill/fleet.json`), or set environment variables in `.env`:
@@ -205,22 +213,22 @@ ROUTEROS_CA_FILE=/path/to/private-ca.pem
 
 ---
 
-## Desktop GUI Guide (Dual Mode + Winbox 1:1 Pro)
+## Desktop GUI Guide (Adaptive NOC Studio + Winbox Explorer)
 
-Launch `MikroTik NetDevOps` to switch between three integrated workspaces from the top bar (or via **`Ctrl+K` / `Cmd+K`** Command Palette):
+Launch `MikroTik NetDevOps` to switch between three integrated workspaces from the top bar (plus **`Summary` / `Engineer`** detail toggle, **`Light` / `Dark`** theme toggle, and **`Ctrl+K` / `Cmd+K`** Quick Search):
 
-1. **Gateway & MNDP**
+1. **Routers & LAN**
    - Manage your AES-256-GCM encrypted router fleet (`~/.mikrotik-skill/fleet.json`), supporting HTTPS/HTTP REST and Binary API (`8728`/`8729` TLS).
-   - Click **Scan LAN Neighbors** to listen on UDP port `5678` for Winbox-style MNDP broadcasts and populate router profiles in one click.
-2. **Easy NOC Mode**
-   - **NOC Doctor:** Live sweep reporting CPU, RAM, thermal sensors, active links, Netwatch failures, stale WireGuard handshakes, containers, and router error logs — pairing Junior-friendly impact summaries with Senior root-cause notes and guarded one-click fixes.
-   - **10-Pillar Security Audit:** Automated check for open DNS resolvers, exposed services, missing firewall input drops, IPv6 parity, cleartext REST (`rest-plain=yes`), and Bridge DHCP Snooping + Dynamic ARP Inspection (DAI).
+   - Run **Scan Local Network** to listen on UDP port `5678` for Winbox-style MNDP broadcasts and populate router profiles automatically.
+2. **Diagnostics & Tools**
+   - **System Health:** Live sweep reporting CPU, memory, thermal sensors, active ports, Netwatch outages, stale WireGuard handshakes, containers, and router error logs with guarded one-click fixes.
+   - **Security Check:** Automated audit for open DNS resolvers, exposed services, firewall filters, IPv6 parity, cleartext REST (`rest-plain=yes`), and Bridge DHCP Snooping + Dynamic ARP Inspection (DAI).
    - **Live Traffic:** Real-time RX/TX interface polling with direct jump to Winbox inspection.
-   - **Guided NOC Tools:** Offline Multi-WAN PCC generator (`ISP1`/`ISP2`), Curve25519 WireGuard + SVG QR provisioner, Captive Hotspot Portal generator, and RouterOS `.rsc` Linter.
-   - **Quick Rollback Journal:** Chronological mutation log with one-click Safe-Mode rollback.
-3. **Winbox 1:1 Pro Mode**
-   - Left collapsible tree spanning 27+ Winbox menus (`Interfaces`, `Bridge`, `IP`, `Routing`, `PPP`, `System`, `Queues`, `Tools`, `Logs & Net`) plus a custom **`/rest/...`** bar for any RouterOS v7 path.
-   - Multi-tab workspace including dedicated **Live Ping & Torch** diagnostics, instant row filtering, JSON property inspector, inline edit/add/toggle/remove, and mandatory **30s Safe-Mode Watchdog** diff confirmation modal.
+   - **Configuration Tools:** Offline Dual-WAN Balancer (`ISP1`/`ISP2`), Curve25519 WireGuard + QR provisioner, Captive Hotspot Portal generator, and RouterOS `.rsc` Script Checker.
+   - **Undo History:** Chronological change log with one-click Safe-Mode rollback.
+3. **Winbox Explorer**
+   - Collapsible sidebar (auto-collapses to a drawer on compact screens) spanning 27+ Winbox menus (`Interfaces`, `Bridge`, `IP`, `Routing`, `PPP`, `System`, `Queues`, `Tools`, `Logs & Net`) plus a custom `/ip/...` path bar for any RouterOS v7 menu.
+   - Multi-tab workspace including dedicated **Ping & Torch** diagnostics, table filtering, entry inspector, inline create/edit/enable/disable/delete, and **30s Safe-Mode Watchdog** review modal.
 
 ---
 

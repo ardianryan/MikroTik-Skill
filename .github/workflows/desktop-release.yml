@@ -60,11 +60,26 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           projectPath: apps/desktop
           tagName: v__VERSION__
           releaseName: 'MikroTik NetDevOps Desktop v__VERSION__'
-          releaseBody: 'Native cross-platform MikroTik NetDevOps & Winbox 1:1 Pro GUI (.exe, .dmg, .AppImage, .deb).'
+          releaseBody: |
+            Native cross-platform MikroTik NetDevOps & Winbox 1:1 Desktop GUI (`.exe`/`.msi`, `.dmg`/`.app`, `.AppImage`/`.deb`).
+
+            ### First-Launch Notes (Unsigned Open-Source Builds)
+            - **macOS (Apple Silicon / Intel):** If Finder reports *"MikroTik NetDevOps is damaged and can't be opened"* after downloading from a browser, clear the browser quarantine attribute after moving to `/Applications`:
+              ```bash
+              xattr -cr "/Applications/MikroTik NetDevOps.app"
+              ```
+            - **Windows:** Click **More info -> Run anyway** if Windows SmartScreen prompts for an unsigned installer.
+            - **Linux:** Run `chmod +x MikroTik*.AppImage && ./MikroTik*.AppImage` or install the `.deb` package via `sudo apt install ./MikroTik*.deb`.
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
