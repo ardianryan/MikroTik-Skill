@@ -22,15 +22,16 @@ Please send security reports directly to:
 
 ## Supported Versions
 
-| Version | Supported          |
-| :------ | :----------------- |
-| Current main / Unreleased | Security fixes under verification; not yet a published release |
-| Published versions through 1.3.0 | Do not assume these contain the Unreleased fixes |
+| Version | Supported | Notes |
+| :--- | :--- | :--- |
+| **v2.0.0** (Current `main`) | **Supported** | Includes Pure-Rust `mtik-core` (REST + Binary API `8728`/`8729` + MNDP `UDP 5678`), Tauri v2 Desktop GUI, Winbox 1:1 Explorer, NOC Doctor, Quick Rollback Journal, and hardened security boundaries. |
+| **<= v1.4.0** (Historical) | **End of Support** | Legacy Node-only releases; do not assume they include v2.0 safety, transport, or dependency hardening fixes. |
 
 ## Security Design Principles
-- **Zero Credential Leakage:** Sensitive parameters (passwords, auth tokens) are masked across console outputs and error stacks.
-- **Transport Security:** Certificate verification with explicit private-CA trust for TLS endpoints (HTTPS port 443 and API-SSL port 8729).
-- **Safe Execution Guards:** Local mutations default to dry-run. Applying requires interactive approval, a reviewed target/state, and a verified 30-second watchdog. Raw writes require explicit rollback; arbitrary scripts do not become atomic transactions.
+- **Zero Credential Leakage:** Sensitive parameters (passwords, API tokens, WireGuard keys, MACs, serial numbers) are masked across console outputs, REST/Binary diagnostics, diffs, and error stacks.
+- **Transport Security:** Certificate verification with explicit private-CA trust (`ROUTEROS_CA_FILE`) for TLS endpoints (HTTPS REST port `443` and RouterOS Binary API-SSL port `8729`). Plaintext HTTP and Binary API port `8728` require explicit opt-in and TLS failures never silently downgrade to unencrypted transports.
+- **Safe Execution Guards:** Local CLI, TUI, and Desktop GUI mutations default to dry-run preview. Applying requires interactive approval, a reviewed target/state, and a verified 30-second `/system scheduler` watchdog paired with the local Quick Rollback Journal. Raw writes require an explicit recovery script; arbitrary scripts do not become atomic transactions.
+- **UI & Memory-Safety Integrity (v2.0.0):** Pure-Rust core (`crates/mtik-core/Cargo.toml`) forbids all `unsafe` code (`unsafe_code = "forbid"`), Desktop UI (`apps/desktop/src-tauri/tauri.conf.json`) enforces strict CSP (`default-src 'self'; img-src 'self' data:; style-src 'self'`), WireGuard QR SVGs render via encoded `<img>` data URIs without `dangerouslySetInnerHTML`, and `.github/workflows/codeql.yml` runs automated CodeQL SAST plus `npm audit` verification.
 
 ## Repository incident follow-up
 
@@ -42,8 +43,8 @@ Public HTTP MCP is knowledge-only. Router writes are local, preview-first, and r
 
 ## Offline tools and exported files
 
-`mtik tui --offline` does not resolve a router target or open a router connection. Static linting only covers supported patterns; a clean lint report is not a security certification. Traffic Monitor displays no illustrative rates; live TUI monitoring remains deferred.
+`mtik tui --offline` and the Offline Guided Tools tab in the Desktop GUI operate locally without resolving a router target or opening a network connection. Static linting covers supported rule patterns; a clean lint report does not certify the absence of runtime vulnerabilities or firmware CVEs.
 
-TUI exports require a new directory and refuse existing paths, including symlinks. Directories use mode `0700` and files `0600`. WireGuard `client.conf` and `router-peer.rsc` intentionally retain provisioning secrets; screenshots, logs, and review reports must not contain those secrets. Checksums detect accidental content changes, not authenticity.
+TUI exports require a new directory and refuse existing paths, including symlinks. Directories use mode `0700` and files `0600`. WireGuard `client.conf` and `router-peer.rsc` intentionally retain provisioning secrets; screenshots, logs, and review reports must exclude them. SHA256 checksums detect accidental content changes, not cryptographic authenticity.
 
-The fleet store uses locally derived encryption material; it is not an OS keychain or a defense against an attacker controlling the same user account. Protect the account, local storage, and backups. Repository tests use dummy credentials and temporary stores; physical router recovery has not been validated by this maintenance.
+The local fleet store (`~/.mikrotik-skill/fleet.json`) encrypts passwords using AES-256-GCM with host/user-derived key material (`hostname` + username), shared across both the Node CLI/TUI and the native Rust Desktop GUI (`mtik-core`); it is not a hardware enclave or OS keychain and cannot protect against attackers already controlling the same OS user account. Protect local accounts, `~/.mikrotik-skill/`, and exported backups accordingly.

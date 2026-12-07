@@ -5,7 +5,7 @@ import { config as loadDotenv } from 'dotenv';
 import { z } from 'zod';
 import { getActiveFleetDevice, getFleetDevice, fleetDeviceToRouterConfig } from './fleet.js';
 
-loadDotenv();
+loadDotenv({ quiet: true });
 
 export const RouterConfigSchema = z.object({
   host: z.string().min(1).max(253).regex(/^[a-zA-Z0-9.:[\]_-]+$/),

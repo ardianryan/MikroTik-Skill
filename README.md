@@ -6,500 +6,299 @@
   MMM      MMM  III  KKK KKK   RRRRRR    OOO  OOO     TTT     III  KKK KKK
   MMM      MMM  III  KKK  KKK  RRR  RRR   OOOOOO      TTT     III  KKK  KKK
 
-  MikroTik RouterOS v7 NetDevOps Toolkit & MCP Server
+  MikroTik NetDevOps v2.0 — Pure-Rust Desktop GUI, Guided-to-Pro TUI, CLI & MCP Suite
 ```
 
-# MikroTik RouterOS v7 NetDevOps Toolkit & MCP Server
+# MikroTik NetDevOps v2.0 — Desktop GUI, Guided-to-Pro TUI, CLI & MCP Server
 
 [![CI](https://github.com/ardianryan/MikroTik-Skill/actions/workflows/ci.yml/badge.svg)](https://github.com/ardianryan/MikroTik-Skill/actions/workflows/ci.yml)
-[![npm version](https://img.shields.io/npm/v/mikrotik-skill?logo=npm&color=CB3837)](https://www.npmjs.com/package/mikrotik-skill)
-[![GitHub Packages](https://img.shields.io/badge/GitHub%20Packages-@ardianryan/mikrotik--skill-2088FF?logo=github)](https://github.com/users/ardianryan/packages/npm/package/mikrotik-skill)
-[![Node.js Version](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen.svg)](https://nodejs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue.svg)](https://www.typescriptlang.org/)
+[![CodeQL & Integrity](https://github.com/ardianryan/MikroTik-Skill/actions/workflows/codeql.yml/badge.svg)](https://github.com/ardianryan/MikroTik-Skill/actions/workflows/codeql.yml)
+[![Release Build](https://github.com/ardianryan/MikroTik-Skill/actions/workflows/desktop-release.yml/badge.svg)](https://github.com/ardianryan/MikroTik-Skill/actions/workflows/desktop-release.yml)
+[![Version](https://img.shields.io/badge/version-2.0.0-d97706.svg)](./CHANGELOG.md)
 [![Target](https://img.shields.io/badge/RouterOS-v7.x_Only-red.svg)](https://mikrotik.com/)
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)  
-[![Verified Hardware: hEX S](https://img.shields.io/badge/Tested-hEX%20S%20(E60iUGS)%20%7C%20v7.24.4-059669?logo=mikrotik&logoColor=white)](https://mikrotik.com)
-[![Verified Hardware: hEX Refresh](https://img.shields.io/badge/Tested-hEX%20Refresh%20(E50UG)%20%7C%20v7.23.7-059669?logo=mikrotik&logoColor=white)](https://mikrotik.com)
-[![Verified Hardware: RB1100AHx4](https://img.shields.io/badge/Tested-RB1100AHx4%20%7C%20v7.23.7-059669?logo=mikrotik&logoColor=white)](https://mikrotik.com)
+[![Rust Core](https://img.shields.io/badge/Rust-mtik--core-orange.svg)](./crates/mtik-core)
+[![Unsafe Rust](https://img.shields.io/badge/unsafe__code-forbid-10b981.svg)](./crates/mtik-core/Cargo.toml)
+[![CSP](https://img.shields.io/badge/Tauri_CSP-Strict-10b981.svg)](./apps/desktop/src-tauri/tauri.conf.json)
+[![Desktop](https://img.shields.io/badge/Desktop-Tauri_v2-blue.svg)](./apps/desktop)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen.svg)](https://nodejs.org/)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 
-> **Enterprise-Grade NetDevOps CLI, Model Context Protocol (MCP) Server, and AI Engineering Suite for MikroTik RouterOS v7**  
-> Authored by **Ardian Ryan** (<me@ardianryan.com>) to streamline network operations, multi-WAN load balancing, automated security auditing, captive portal generation, and safe rule deployment on physical RouterOS v7 hardware.
-
----
-
-## Security behavior
-
-The public HTTP MCP is a knowledge service only. It never opens a router connection or lists local devices, even when router credentials exist in its environment. Run `mtik mcp` or `mtik-mcp` locally for router operations.
-
-Router mutations default to dry-run. Applying through CLI requires `--apply`, selected audit IDs via `--findings F-01,F-02` or a manual `--reason`, and an interactive terminal confirmation. Raw scripts and REST writes additionally require `--rollback '<script>'`. A boolean confirmation flag cannot bypass the prompt. MCP clients must support form elicitation for apply; other clients can preview and use the interactive CLI to execute.
-
-```sh
-mtik route-force --ip 192.168.88.10 --table to_ISP1 --dry-run
-mtik --apply --reason 'Approved client routing change' route-force --ip 192.168.88.10 --table to_ISP1
-mtik --apply --reason 'Approved maintenance' --rollback '/system identity set name="previous-name"' exec '/system identity set name="Core-Router"'
-```
-
-A verified 30-second router scheduler is armed before a write. Configuration or target changes after review cancel execution. Raw script rollback is operator supplied and does not make script execution atomic. A failed health check or disarm is reported as an unresolved operation, not successful recovery.
-
-TLS certificate verification is enabled. Set `ROUTEROS_CA_FILE` to a PEM CA bundle for private certificates. HTTPS failures never trigger HTTP downgrade; `ROUTEROS_USE_SSL=false` explicitly opts into unencrypted transport. Writes are never automatically retried on another transport.
-
-HTTP binds to `127.0.0.1` by default. Requests are limited to 256 KiB, script/config text to 128 KiB, and JSON structure to 4,096 elements and depth 16. PCC accepts 2–16 WANs, positive integer weights up to 10,000, and at most 256 normalized streams. SSE permits 100 concurrent sessions per process, expiring after 15 minutes. Configure `serverUrl` and `allowedOrigins` on `MikroTikHttpServer` when running behind a proxy; process-local limits require additional deployment-wide controls for multiple instances.
-
-Audit results include `UNKNOWN` and completeness information. Failed required reads produce `INCOMPLETE` unless a confirmed critical finding already makes the result `VULNERABLE`. An audit score does not certify the absence of firmware CVEs.
-
-WireGuard provisioning intentionally returns private client configuration and QR data. Treat those artifacts as credentials; CLI configuration files are written with mode `0600`. Ordinary logs, errors, diffs, and audit/linter responses redact secrets. Hotspot generation does not create default user accounts.
-
-The TUI requires interactive stdin and stdout. Launch `mtik tui --offline` to use local tools without resolving a router target or opening a router connection. From the gateway, Ctrl+O also opens offline tools. Router selection and live audits require restarting without `--offline`.
-
-- **Config Linter:** press Enter to open a local `.rsc` file (regular UTF-8 file, up to 128 KiB), use Up/Down to inspect findings, and `e` to export a sanitized JSON report. Static checks are limited to supported patterns and do not establish that a configuration is secure.
-- **PCC:** enter 2–16 WAN rows such as `ISP1:2:192.168.1.1,ISP2:1:192.168.2.1`, a LAN interface, and a classifier. Weights and normalized stream counts use the shared limits. The result shows stream allocation and a script preview.
-- **WireGuard:** edit the server public key, endpoint, client address/name, interface, DNS, and allowed IPs. Export creates `client.conf` and `router-peer.rsc`; both contain provisioning secrets and use mode `0600`. The TUI preview masks secrets.
-- **Hotspot:** edit venue, authentication model, portal DNS, HTTPS authentication URL, and trial setting. All-in-one requires an operator-supplied authentication URL. Export creates both HTML pages and the RouterOS script; it does not deploy them.
-
-In forms, Tab/Up/Down changes fields, Ctrl+U clears a field, Enter submits, and Escape cancels while preserving any previously generated result. Outside forms, Tab changes navigation/content focus, Escape resets the current tool, and `e` opens export when a result exists. Ctrl+C or Ctrl+Q exits from any view. Exports require a **new directory** beneath an existing parent, refuse existing paths and symlinks, include SHA256 checksums, and use directory/file permissions `0700`/`0600`. Export failure leaves the generated result available to retry.
-
-Traffic Monitor no longer displays illustrative rates. Live TUI traffic monitoring is deferred pending router integration; the existing `mtik monitor` CLI remains available for configured routers. Terminal windows smaller than 60×24 show a resize prompt. Run `python3 -I scripts/verify-isolated.py tui-smoke` to check startup, resize, offline entry, form exit, Ctrl+C, and SIGTERM in a pseudo-terminal.
-
-For checks on macOS, run `python3 -I scripts/verify-isolated.py typecheck`, `build`, and `test`. The runner uses a disposable home/build directory, dummy router credentials, restricted filesystem writes, and loopback-only networking. It limits CPU time, child processes, file size, wall time, and the Node heap; macOS does not provide a hard native-memory or disk quota through this runner. Use a resource-limited container or VM for hostile-code testing.
-
-## Advisory, Scope & Operational Philosophy
-
-### Built to Assist, Not Replace Certified Engineers
-This toolkit is built upon the architectural standards of the 10 official MikroTik certification tracks (MTCNA through MTCINE). However, **it is engineered as an assistive automation companion, not as a substitute for certified network engineers, professional on-site diagnostics, or experienced architectural judgment**.
-
-While automation accelerates syntax generation, enforces deterministic mangle ordering, and audits configuration baselines, it does not replace the critical thinking of a qualified network engineer. Physical topology quirks, ISP peering agreements, and enterprise business context require human expertise. We encourage engineers to treat this toolkit as a powerful co-pilot: review every generated script, inspect dry-run diffs, and maintain responsible human oversight over all production decisions.
-
-### RouterOS v7 Exclusivity
-This toolkit is designed exclusively for **RouterOS v7 (v7.1+)**:
-- **Modern Kernel Routing:** Requires explicit `/routing table` declarations with active `fib` flags.
-- **REST API Subsystem:** Leverages native, structured JSON communications over HTTPS.
-- **Next-Gen Modules:** Built for native CAKE/FQ-CoDel QoS, BGP connection templates, User Manager v7, and the modern `/interface wifi` subsystem.
-
-*Legacy RouterOS v6 is not supported due to incompatible routing table syntax and the lack of a native REST API.*
-
-### Safe Operational Best Practices
-To maintain network reliability, the toolkit incorporates built-in guardrails:
-1. **Lab Staging:** Validate multi-WAN and firewall mutations on virtual instances (such as MikroTik Cloud Hosted Router / CHR) prior to physical deployment.
-2. **Visual Inspection (`--dry-run`):** Always preview proposed changes using colored visual diffs before applying them to physical hardware.
-3. **Automated Rollback:** Utilize the integrated 30-second safe-mode watchdog to ensure self-reverting rollbacks if network reachability is disrupted.
+> **MikroTik NetDevOps v2.0** is an engineering-grade automation platform, cross-platform native **Desktop GUI** (`.exe`, `.dmg`, `.AppImage`, `.deb`), interactive **Terminal UI (TUI)**, **CLI (`mtik`)**, and **Model Context Protocol (MCP) Server (`mtik-mcp`)** purpose-built for **MikroTik RouterOS v7**.  
+> Authored by **Ardian Ryan** (<me@ardianryan.com>) to eliminate configuration lockouts, automate multi-WAN PCC balancing and failure diagnostics, and bring full Winbox 1:1 menu control alongside beginner-friendly NOC workflows.
 
 ---
 
-## Overview
+## Table of Contents
 
-Managing MikroTik routers in multi-WAN environments often involves repetitive `.rsc` exports, delicate Mangle ordering, and the constant risk of lockout.
-
-**MikroTik NetDevOps Toolkit & MCP Server** is a comprehensive, production-grade automation ecosystem engineered for both human engineers and AI coding assistants:
-
-1. **Autonomous CLI Toolkit (`mtik`)**: Execute audits, monitor bandwidth, inspect fleet inventory, manage PoE, and generate configurations directly from terminal or CI/CD pipelines. Available zero-install via `npx mikrotik-skill`.
-2. **Model Context Protocol (MCP) Server (`mtik-mcp`)**: Local stdio server for router diagnostics and guarded operations, plus a public HTTP/SSE server exposing only knowledge, generation, sanitization, and validation tools.
-3. **Interactive Web Workbench & REST Gateway**: Dark-titanium browser studio featuring an interactive Captive Hotspot Portal Studio, WireGuard QR Code Generator, Asymmetric PCC Calculator, and OpenAPI 3.1.0 serverless endpoints.
-4. **Certified AI Knowledge Engine (The Brain)**: 20+ specialized runbooks, hardware architecture matrices, and kernel rules residing in `.agents/skills/mikrotik/` providing exact grounding for AI pair programming.
-
----
-
-## Key Features
-
-- **Interactive Fullscreen TUI Dashboard (`mtik tui` / `mtik`):**
-  - Fullscreen terminal interface with router telemetry/audits and offline tools: editable PCC, WireGuard and Hotspot generators, local configuration linting, and private file export. Use `mtik tui --offline` without a router. Live TUI traffic monitoring is deferred.
-- **Dual-Engine Connection:**
-  - **Primary:** RouterOS v7 REST API (`/rest`) with certificate verification; use `ROUTEROS_CA_FILE` to trust a private CA. Plain HTTP requires an explicit `ROUTEROS_USE_SSL=false`.
-  - **Transport Selection:** Read operations can discover REST or native API availability. TLS applies to the binary API on port 8729; uncertain writes are never retried through another transport.
-- **Automated 10-Pillar Security Audit:**
-  - One-command audit evaluating DNS open resolvers, exposed administrative services, missing firewall input drops, IPv6 firewall parity, bridge STP loop protection, NTP clock drift, and Mangle Hairpin NAT leak risks.
-- **Deterministic Mangle Order Engine:**
-  - Prevents packet misrouting by enforcing the strict RouterOS hierarchy: **Bypass Rules** (`connection-nat-state=dstnat`, `LOCAL_BYPASS`) at index 0 → **Dedicated Client Overrides** → **PCC Load Balancing**.
-- **FIB Integrity Validation:**
-  - Verifies custom routing tables are declared in `/routing table` with `fib=yes` before any Mangle rule is injected.
-- **30-Second Safe-Mode Watchdog:**
-  - Creates and reads back a temporary `/system scheduler` entry before writes. Its operator-reviewed recovery script runs after 30 seconds unless disarmed. Recovery must be verified; arbitrary scripts are not atomic transactions.
-- **Auto-Sanitizer Export (`mtik backup --sanitize`):**
-  - Exports structured JSON snapshots with automatic redaction of MAC addresses (`XX:XX:XX...`), serial numbers, passwords, shared secrets, and VPN network IDs—reducing secret exposure. Review exports for sensitive topology and business data before sharing.
-- **Real-Time Terminal Bandwidth Monitor (`mtik monitor`):**
-  - Live throughput meter in the terminal tracking RX/TX (Mbps/Kbps) across WAN and LAN interfaces.
-- **Container & DNS Adlist Management:**
-  - Inspect and restart local Docker microservices (`mtik container`) and manage network-wide adblocker feeds (`mtik adlist`).
-- **Enterprise Reference Runbooks:**
-  - Modular guides covering 802.1X/RADIUS (EAP-PEAP/TLS), Dynamic VLAN assignment, Modern CAKE/FQ-CoDel QoS, Captive Portal Walled Gardens, WireGuard Zero-Trust, and RouterOS v7 Docker containers.
+1. [What Is New in v2.0](#what-is-new-in-v20)
+2. [Three Ways to Operate Your Fleet](#three-ways-to-operate-your-fleet)
+3. [Safety, Encryption & Guarded Execution Model](#safety-encryption--guarded-execution-model)
+4. [Architecture Overview](#architecture-overview)
+5. [Installation (Git-First & Native Desktop)](#installation-git-first--native-desktop)
+6. [Desktop GUI Guide (Dual Mode + Winbox 1:1 Pro)](#desktop-gui-guide-dual-mode--winbox-11-pro)
+7. [Terminal UI (`mtik`) & CLI Reference](#terminal-ui-mtik--cli-reference)
+8. [AI Agent Integration (`mtik-mcp` & OpenAPI)](#ai-agent-integration-mtik-mcp--openapi)
+9. [Enterprise Runbooks & Knowledge Engine](#enterprise-runbooks--knowledge-engine)
+10. [Hardware Targets & Compatibility](#hardware-targets--compatibility)
+11. [Development, Verification & Parity Testing](#development-verification--parity-testing)
+12. [Security Reporting & License](#security-reporting--license)
 
 ---
 
-## Architecture & How It Works
+## What Is New in v2.0
 
-### 1. System Topology & Integration Gateways
+| Milestone | Description |
+| :--- | :--- |
+| **Pure-Rust `mtik-core` Engine** | Zero-Node Rust core ([crates/mtik-core](./crates/mtik-core)) implementing REST API (`443`/`80`), native MikroTik Binary API (`8728`/`8729` TLS), MNDP UDP `5678` LAN discovery, AES-256-GCM fleet storage, 30s Safe-Mode Watchdog, Quick Rollback, NOC Doctor, Audit, PCC, WireGuard QR, Hotspot, and `.rsc` Linter. |
+| **Native Tauri v2 Desktop GUI** | Ultra-light native desktop app (`5.6 MiB` `.dmg` / zero bundled Node.js runtime) featuring **Gateway & MNDP**, **Easy NOC Mode**, **Winbox 1:1 Pro Mode**, and a `Ctrl+K` (`Cmd+K`) Command Palette ([apps/desktop](./apps/desktop)). |
+| **Full Winbox 1:1 Explorer + Universal `/rest/...`** | Both TUI (`[w]`) and Desktop GUI expose 27+ curated Winbox menus plus an open Universal `/rest/...` CRUD path bar with table filtering, row inspection, Ping, and Torch diagnostics. |
+| **NOC Doctor & Failure Triage** | Inspects CPU/RAM/thermal sensors, interface link-downs, Netwatch outages, stale WireGuard handshakes, stopped containers, IP/ARP issues, and router critical logs — explaining both **Plain Impact** (Junior NOC) and **Technical Root Cause** (Senior NOC) with one-click Guarded Fixes. |
+| **Quick Rollback Journal** | Records reversible snapshots of every guarded write in `~/.mikrotik-skill/rollback-journal.json` for one-click undo under a 30-second scheduler watchdog. |
+| **MNDP Layer-2 Discovery** | Native UDP `5678` broadcast listener (`mtik neighbors`, TUI Gateway `[m]`, Desktop **Scan LAN Neighbors**) matching Winbox neighbor discovery. |
+| **Git-First Zero-Token Workflow** | Install via `./install.sh` and upgrade via `mtik update` directly from Git — zero npm auth tokens or `npx` wrappers required. |
+| **Cross-OS Release CI** | Automated GitHub Actions pipeline ([desktop-release.yml](./.github/workflows/desktop-release.yml)) producing signed-ready `.exe`, `.msi`, `.dmg`, `.app`, `.AppImage`, and `.deb` bundles. |
+
+---
+
+## Three Ways to Operate Your Fleet
+
+1. **Native Desktop GUI (`MikroTik NetDevOps Desktop`)**  
+   Switch dynamically between **Easy NOC Mode** (diagnostics, live traffic, guided wizards, rollback) and **Winbox 1:1 Pro Mode** (hierarchical menu tree, multi-tab workspace, row inspector, live Ping & Torch).
+2. **Fullscreen Interactive TUI & CLI (`mtik`)**  
+   Fast keyboard-driven NOC workstation over SSH or local terminal (`mtik` / `mtik tui`), offline generator studio (`mtik tui --offline`), and scriptable automation commands (`mtik doctor`, `mtik audit`, `mtik rollback`, `mtik pcc`, `mtik winbox`).
+3. **Model Context Protocol Server (`mtik-mcp`) & AI Knowledge Suite**  
+   Grounds Cursor, Claude Desktop, Antigravity, Windsurf, and Cline with 26 local MCP tools (`stdio` JSON-RPC) plus 22 specialized RouterOS v7 engineering runbooks in [`.agents/skills/mikrotik/`](./.agents/skills/mikrotik/SKILL.md).
+
+---
+
+## Safety, Encryption & Guarded Execution Model
+
+Every component of **MikroTik NetDevOps v2.0** enforces strict safety invariants across CLI, TUI, Desktop GUI, and MCP:
+
+- **Confirmation-First Mutations (No Blind Writes):** CLI writes default to `--dry-run`. Live changes require `--apply`, explicit reason/finding context, interactive human approval, and a reviewable diff preview. Desktop GUI opens a **Guarded Safe-Mode Preview** modal displaying exact forward and recovery commands before any write executes.
+- **30-Second Safe-Mode Watchdog:** Prior to running configuration changes, the engine reads `/system/clock`, computes `router_time + 30s`, creates and reads back a temporary `/system/scheduler` recovery job (`mtik_watchdog_*`), applies the change, verifies router reachability, and disarms the scheduler only after post-flight confirmation succeeds. If connectivity drops, the router executes the recovery command automatically.
+- **Quick Rollback Journal:** Applied changes record forward/reverse commands to `~/.mikrotik-skill/rollback-journal.json`, enabling instant recovery via `mtik rollback` or Desktop **Quick Rollback Journal**.
+- **Shared AES-256-GCM Fleet Store:** Credentials stored in `~/.mikrotik-skill/fleet.json` are encrypted using AES-256-GCM with host/user-derived key material (`os.hostname()` + username). Node CLI/TUI and Pure-Rust Desktop GUI read and write the exact same fleet store transparently.
+- **TLS Strictness & Zero Downgrade:** HTTPS (`443`) and Binary API-SSL (`8729`) enforce certificate verification with optional custom CA bundles via `ROUTEROS_CA_FILE`. Plaintext HTTP (`80`) and Binary API (`8728`) require explicit opt-in (`useSsl: false`), and TLS failures never silently downgrade.
+- **Recursive Secret Redaction:** Passwords, passphrases, WireGuard private keys, shared secrets, API tokens, MAC addresses (`XX:XX:XX:XX:XX:XX`), and serial numbers are automatically masked in diagnostics, audit logs, error banners, and sanitized exports (`mtik backup --sanitize`).
+- **Public HTTP MCP Isolation:** The remote/HTTP MCP surface serves read-only knowledge, generators, linters, and sanitizers only — it never opens router connections or reads local credentials.
+- **Automated Static Security & Memory Safety Integrity:**
+  - **GitHub CodeQL SAST & Supply Chain Audit:** [codeql.yml](./.github/workflows/codeql.yml) runs weekly and per-commit CodeQL scanning (`javascript-typescript` & `actions`), `npm audit --audit-level=moderate`, and dependency install isolation (`--ignore-scripts`).
+  - **Memory-Safe Rust Core (`unsafe_code = "forbid"`):** [crates/mtik-core/Cargo.toml](./crates/mtik-core/Cargo.toml) enforces compiler-verified zero `unsafe` blocks, backed by `rust-anything` equivalence checks across `2,999` recorded safety test vectors.
+  - **Strict Tauri Desktop CSP:** [tauri.conf.json](./apps/desktop/src-tauri/tauri.conf.json) enforces `default-src 'self'; img-src 'self' data:; style-src 'self'` with zero `'unsafe-inline'` styles and zero `dangerouslySetInnerHTML` sinks.
+
+---
+
+## Architecture Overview
 
 ```mermaid
 flowchart TD
-    subgraph Clients ["User & AI Client Channels"]
-        U1["Local IDE (Cursor, Claude Desktop, Antigravity, Windsurf)"]
-        U2["Web AI (ChatGPT Custom GPT, Claude.ai Web)"]
-        U3["Network Engineer (Terminal CLI: mtik)"]
+    subgraph UI ["User & AI Interfaces (v2.0)"]
+        D["Desktop GUI (Tauri v2 + Preact)\nEasy NOC <-> Winbox 1:1 Pro"]
+        T["Terminal UI & CLI (mtik)\nNoob-to-Pro TUI + Automation"]
+        M["AI IDEs & Agents (mtik-mcp)\nCursor, Claude, Antigravity, Windsurf"]
     end
 
-    subgraph Gateways ["Gateways & Transport Layer"]
-        G1["Local MCP Server (stdio JSON-RPC)"]
-        G2["Vercel Serverless / HTTP Gateway (OpenAPI 3.1.0)"]
-        G3["CLI Command Dispatcher (Commander.js)"]
+    subgraph Core ["Dual Runtime Core"]
+        RC["Pure-Rust Engine (crates/mtik-core)\nREST + Binary API + MNDP + Watchdog + Audits"]
+        TS["TypeScript NetDevOps Engine (src/)\nClient + Safety + TUI + CLI + MCP"]
+        RS["rust-anything Parity Gate (rust/safety-rs)\n2,999 Recorded Cases Verified"]
     end
 
-    subgraph Engine ["Safety, Audit & Intelligence Engine"]
-        E1["Deterministic 4-Tier Mangle Order Engine"]
-        E2["10-Pillar Security Auditor"]
-        E3["10-Track Certified Template Generator"]
-        E4["30-Second Safe-Mode Watchdog"]
-        E5["Anonymizer & Config Sanitizer"]
+    subgraph Router ["MikroTik RouterOS v7 Hardware"]
+        R1["REST API (:443 HTTPS / :80 HTTP)"]
+        R2["Native Binary API (:8729 SSL / :8728 TCP)"]
+        R3["MNDP Neighbor Discovery (UDP :5678)"]
     end
 
-    subgraph RouterOS ["MikroTik RouterOS v7 Device"]
-        R1["RouterOS v7 REST API (:443 HTTPS / :80 HTTP)"]
-        R2["RouterOS Binary API (:8728 / :8729 SSL)"]
-    end
+    D --> RC
+    T --> TS
+    M --> TS
+    TS -. Parity Gate .-> RS
 
-    U1 -->|stdio| G1
-    U2 -->|HTTPS knowledge tools| G2
-    U3 -->|Terminal Invocations| G3
-
-    G1 --> Engine
-    G2 --> E3
-    G2 --> E5
-    G3 --> Engine
-
-    Engine -->|Primary Transport| R1
-    Engine -.->|Read discovery or selected transport| R2
+    RC --> R1
+    RC --> R2
+    RC --> R3
+    TS --> R1
+    TS --> R2
+    TS --> R3
 ```
 
-### 2. Use Case Flow: Safe Mutation with 30s Watchdog Rollback
+### Repository Layout
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Engineer as AI Agent / Network Engineer
-    participant Engine as Mangle Engine & Validator
-    participant Watchdog as Safe-Mode Watchdog
-    participant Router as MikroTik RouterOS v7
-
-    Engineer->>Engine: Request Policy Route (IP: 192.168.88.50 -> to_ISP1)
-    Engine->>Router: Query active routing tables & mangle rules
-    Router-->>Engine: Return tables & mangle list
-    Engine->>Engine: Verify 'to_ISP1' registered with fib=yes
-    Engine->>Engine: Calculate placement index (Tier 1: after bypass, before PCC)
-    Engine-->>Engineer: Audit findings and sanitized operation/rollback preview
-    Engineer->>Engine: Select findings or reason and confirm interactively
-    Engine->>Router: Recheck target and reviewed configuration
-    Engine->>Watchdog: Arm and verify 30-second rollback watchdog
-    Watchdog->>Router: Inject temporary /system schedule rollback
-    Engine->>Router: Add mangle rule at calculated index
-    Engine->>Router: Ping / Heartbeat test router connectivity
-    alt Connection Verified
-        Engine->>Watchdog: Disarm watchdog
-        Watchdog->>Router: Remove temporary rollback schedule
-        Engine-->>Engineer: Mutation applied successfully & verified
-    else Connection Interrupted / Heartbeat Failed
-        Note over Router: Watchdog attempts the reviewed recovery script
-        Engine-->>Engineer: Outcome uncertain; verify router state and recovery
-    end
-```
+| Directory | Responsibility |
+| :--- | :--- |
+| [crates/mtik-core/](./crates/mtik-core) | Pure-Rust core engine (REST client, Binary API `8728`/`8729` protocol, MNDP `UDP 5678`, AES-256 fleet store, NOC Doctor, Auditor, Winbox CRUD, PCC, WireGuard QR, Hotspot, Linter, Watchdog, Rollback). |
+| [apps/desktop/](./apps/desktop) | Cross-platform Tauri v2 Desktop GUI (Rust IPC wrapper in `src-tauri/` + Preact/TypeScript Dual-Mode UI in `src/`). |
+| [rust/safety-rs/](./rust/safety-rs) | Verified N-API Rust port of core safety functions generated and checked with `rust-anything`. |
+| [src/client/](./src/client) | TypeScript transport layer (`rest-client.ts`, `binary-client.ts`, `connection-manager.ts`, `mndp.ts`). |
+| [src/safety/](./src/safety) | Validation, 4-tier Mangle ordering, 10-Pillar Security Auditor, NOC Doctor, Quick Rollback Journal, Winbox catalog, Watchdog, Sanitizer. |
+| [src/tui/](./src/tui) | Zero-dependency ANSI fullscreen TUI dashboard, Winbox 1:1 explorer, NOC views, Command Palette, wizards. |
+| [src/cli/](./src/cli) | Commander.js CLI dispatcher (`core.ts`, `network.ts`, `noc.ts`, `tools.ts`, `server.ts`). |
+| [src/mcp/](./src/mcp) | Local stdio MCP server (`mtik-mcp`) and IDE configuration installer. |
+| [.agents/skills/mikrotik/](./.agents/skills/mikrotik) | RouterOS v7 AI Knowledge Engine (`SKILL.md` + 22 specialized certification/architecture runbooks). |
 
 ---
 
-## Verified Hardware & Compatibility Matrix
+## Installation (Git-First & Native Desktop)
 
-The following table records historical project hardware targets. This maintenance was verified with dummy credentials, mocked routers, and pseudo-terminals; none of these physical devices or firmware versions was revalidated. Treat the table as historical context, not evidence for the current changes.
+### Prerequisites
+- **For CLI / TUI / MCP:** Node.js `>= 20.0.0` and Git.
+- **For Building Desktop GUI from Source:** Rust stable toolchain (`rustc`/`cargo`) plus OS native webview dependencies (Xcode Command Line Tools on macOS; WebKit2GTK on Linux; MSVC + WebView2 on Windows).
+- **Target Router:** MikroTik RouterOS `v7.1+` with REST API (`www`/`www-ssl`) or Binary API (`api`/`api-ssl`) enabled (offline tools work without a router).
 
-| Device Model | Part Number | CPU & Architecture | RAM / Flash | Tested RouterOS | Primary Transport | Validation Status |
-| :--- | :--- | :--- | :--- | :--- | :--- | :---: |
-| **MikroTik hEX S (New Refresh)** | `E60iUGS` | **ARM** (MediaTek EN7562CT Dual-Core 950 MHz) | 512 MB / 128 MB | **v7.24.4** | REST API & Native API (:8728) | Not revalidated |
-| **MikroTik hEX refresh** | `E50UG` | **ARM64** (MediaTek EN7562CT Dual-Core 950 MHz) | 512 MB / 128 MB | **v7.23.7** | REST API & Native API (:8728) | Not revalidated |
-| **MikroTik RB1100AHx4** | `RB1100AHx4` | **ARM 32-bit** (Annapurna Alpine AL21400 Quad-Core 1.4 GHz) | 1 GB / 128 MB | **v7.23.7** | REST API & Native API (:8728) | Not revalidated |
-| **MikroTik hEX S (Legacy)** | `RB760iGS` | **MMIPS** (MediaTek MT7621A Dual-Core 880 MHz) | 256 MB / 16 MB | **v7.24.4** | REST API & Native API (:8728) | Not revalidated |
+### Option A: One-Step Git CLI/TUI/MCP Installer (Recommended)
 
-> [!NOTE]
-> **E60iUGS (hEX S 2024–2025) Architecture & Hardware Notes:**
-> - **Firmware Package:** Download packages from the **ARM** category (32-bit), not ARM64.
-> - **Port Topology:** `ether1` (PoE-in) connects directly to the CPU; ports `ether2`–`ether5` connect via the EN7562CT switch chip with full L2 Hardware Offload (`hw=yes`).
-> - **Container Compatibility (`/container`):** When running Docker containers via external USB storage, images must target `linux/arm/v5` (`arm32v5`) instruction sets due to EN7562CT CPU capabilities to avoid `illegal instruction` errors.
-
----
-
-## Installation & Setup
-
-### 1. Requirements
-- Node.js >= 20.0.0
-- MikroTik Router running RouterOS v7.1 or higher (or use offline knowledge generators)
-
-### 2. Quickstart
-
-#### Option A: Zero-Install Execution (via npx)
-Run any command or launch local tools instantly without cloning:
-```bash
-# Display router status & health
-npx mikrotik-skill status
-
-# Generate high-conversion Captive Hotspot Portal
-npx mikrotik-skill hotspot --model voucher --venue "Enterprise Guest" --no-trial
-
-# Generate asymmetric PCC load balancing script
-npx mikrotik-skill pcc --wans "ISP1=2@192.0.2.1,ISP2=1@198.51.100.1"
-
-# Boot stdio MCP server for IDEs
-npx mikrotik-skill mcp
-```
-
-#### Option B: Global Terminal Installation
-```bash
-npm install -g mikrotik-skill
-
-# Run anywhere with short command `mtik`
-mtik status
-mtik audit
-```
-
-#### Option C: Build from Source
 ```bash
 git clone https://github.com/ardianryan/MikroTik-Skill.git
 cd MikroTik-Skill
-npm ci --ignore-scripts
-npm run build
-npm link
+chmod +x install.sh && ./install.sh
+
+# Launch interactive TUI
+mtik
+
+# Update anytime straight from Git (no npm tokens needed)
+mtik update
 ```
 
-### 3. Configure Credentials
-Create a `.env` file in your working directory or project root:
+### Option B: Direct Global Git Install
+
+```bash
+npm install -g git+https://github.com/ardianryan/MikroTik-Skill.git
+
+mtik status
+mtik doctor
+mtik audit
+```
+
+### Option C: Native Desktop GUI (`.exe`, `.dmg`, `.AppImage`, `.deb`)
+
+Build or launch the standalone Tauri v2 app backed by `mtik-core`:
+
+```bash
+# Install frontend deps and launch live desktop development window
+npm --prefix apps/desktop install
+npm --prefix apps/desktop run tauri dev
+
+# Build production native bundle for your OS (.dmg/.app, .exe/.msi, .AppImage/.deb)
+npm --prefix apps/desktop run tauri build
+```
+
+Prebuilt installers across **Windows**, **macOS (Apple Silicon / Intel)**, and **Linux** are built automatically by GitHub Actions in [desktop-release.yml](./.github/workflows/desktop-release.yml) whenever a release tag (`v*`) is pushed or dispatched.
+
+### Credential Configuration (`.env` Optional)
+
+You can onboard routers interactively in Desktop/TUI Gateway (saved encrypted to `~/.mikrotik-skill/fleet.json`), or set environment variables in `.env`:
+
 ```env
 ROUTEROS_HOST=192.168.88.1
 ROUTEROS_USER=admin
 ROUTEROS_PASSWORD=your_secure_password
 
-# Optional Port Overrides
+# Transport selection: HTTPS REST (443), HTTP REST (80), Binary API (8728), or Binary API-SSL (8729)
 ROUTEROS_REST_PORT=443
 ROUTEROS_USE_SSL=true
 ROUTEROS_API_PORT=8728
 ROUTEROS_API_SSL_PORT=8729
-
-# Optional API Key for Remote / Vercel / ChatGPT Action Gateway
-MTIK_API_KEY=your_secret_api_token
+ROUTEROS_CA_FILE=/path/to/private-ca.pem
 ```
 
 ---
 
-## Integration Guide
+## Desktop GUI Guide (Dual Mode + Winbox 1:1 Pro)
 
-Choose the integration method appropriate for your environment:
+Launch `MikroTik NetDevOps` to switch between three integrated workspaces from the top bar (or via **`Ctrl+K` / `Cmd+K`** Command Palette):
 
-| Mode | Target Platform | Deployment Required? | Usage Model |
-| :--- | :--- | :---: | :--- |
-| **Local IDE** | Cursor, Claude Desktop, Antigravity, Windsurf | No | Runs locally via `stdio`. Connects to router over local network (`192.168.88.1`). |
-| **Web AI (Prompt)** | ChatGPT Web, Claude.ai Web | No | Export instructions via `mtik prompt`, paste into Custom GPT/Claude Project. |
-| **Web AI (Actions)** | ChatGPT Custom GPT Actions | Vercel Deploy | Deploy to Vercel to serve OpenAPI 3.1.0 knowledge endpoints without router credentials. |
-
-### Local Desktop IDE (stdio)
-1. Build the project:
-   ```bash
-   npm run build
-   ```
-2. Add the server configuration to your IDE's `mcp_config.json` or `claude_desktop_config.json`:
-   ```json
-   {
-     "mcpServers": {
-       "mikrotik": {
-         "command": "node",
-         "args": ["./dist/mcp/index.js"],
-         "env": {
-           "ROUTEROS_HOST": "192.168.88.1",
-           "ROUTEROS_USER": "admin",
-           "ROUTEROS_PASSWORD": "your_secure_password"
-         }
-       }
-     }
-   }
-   ```
-3. Local tools can inspect router health and run audits. Writes default to dry-run; applying requires an elicitation-capable client, selected findings or a manual reason, a reviewed preview, and the watchdog. Use the interactive CLI when the client cannot provide form elicitation.
+1. **Gateway & MNDP**
+   - Manage your AES-256-GCM encrypted router fleet (`~/.mikrotik-skill/fleet.json`), supporting HTTPS/HTTP REST and Binary API (`8728`/`8729` TLS).
+   - Click **Scan LAN Neighbors** to listen on UDP port `5678` for Winbox-style MNDP broadcasts and populate router profiles in one click.
+2. **Easy NOC Mode**
+   - **NOC Doctor:** Live sweep reporting CPU, RAM, thermal sensors, active links, Netwatch failures, stale WireGuard handshakes, containers, and router error logs — pairing Junior-friendly impact summaries with Senior root-cause notes and guarded one-click fixes.
+   - **10-Pillar Security Audit:** Automated check for open DNS resolvers, exposed services, missing firewall input drops, IPv6 parity, cleartext REST (`rest-plain=yes`), and Bridge DHCP Snooping + Dynamic ARP Inspection (DAI).
+   - **Live Traffic:** Real-time RX/TX interface polling with direct jump to Winbox inspection.
+   - **Guided NOC Tools:** Offline Multi-WAN PCC generator (`ISP1`/`ISP2`), Curve25519 WireGuard + SVG QR provisioner, Captive Hotspot Portal generator, and RouterOS `.rsc` Linter.
+   - **Quick Rollback Journal:** Chronological mutation log with one-click Safe-Mode rollback.
+3. **Winbox 1:1 Pro Mode**
+   - Left collapsible tree spanning 27+ Winbox menus (`Interfaces`, `Bridge`, `IP`, `Routing`, `PPP`, `System`, `Queues`, `Tools`, `Logs & Net`) plus a custom **`/rest/...`** bar for any RouterOS v7 path.
+   - Multi-tab workspace including dedicated **Live Ping & Torch** diagnostics, instant row filtering, JSON property inspector, inline edit/add/toggle/remove, and mandatory **30s Safe-Mode Watchdog** diff confirmation modal.
 
 ---
 
-### Web AI via Copy-Paste (ChatGPT & Claude.ai)
-1. Export the certified engineer system prompt:
-   ```bash
-   mtik prompt -o mikrotik-system-prompt.md
-   ```
-2. Paste the contents into the **Instructions** field of your ChatGPT Custom GPT or Claude.ai Project.
-3. Review generated `routeros` scripts against your audit findings. Preview raw execution with a manual reason and an explicit recovery script:
-   ```bash
-   mtik --reason "Reviewed manual operation" --rollback "<reviewed-recovery-script>" exec "<reviewed-forward-script>"
-   ```
+## Terminal UI (`mtik`) & CLI Reference
 
----
+### TUI Interactive Navigation
+Run `mtik` or `mtik tui` (or `mtik tui <profile-name>` / `mtik tui --offline`):
 
-### Remote MCP & Web AI Gateway (`https://mikrotik-skill.vercel.app`)
+- `1`–`9` / Tab bar: Telemetry, 10-Pillar Audit, Multi-WAN PCC, WireGuard Studio, Hotspot Studio, Live Traffic, PoE & Fleet, Config Linter, Profiles & MCP.
+- `[d]`: NOC Doctor & System Error Logs.
+- `[w]`: Fullscreen Winbox 1:1 Menu Explorer & CRUD.
+- `[u]`: Quick Rollback Journal & Undo.
+- `[m]` / `[3]` (Gateway): Scan MNDP UDP `5678` LAN Neighbors.
+- `/` or `Ctrl+K`: Command Palette.
+- `?`: Context Help & Legend.
 
-The URLs below describe the project’s hosted integration endpoints. This maintenance does not verify or deploy the hosted service. Deploy the updated server before relying on its new boundaries. Public HTTP/SSE tools are knowledge-only and must never receive router credentials:
-
-- **Gateway URL:** `https://mikrotik-skill.vercel.app`
-- **Remote MCP SSE Endpoint:** `https://mikrotik-skill.vercel.app/sse`
-- **OpenAPI 3.1.0 Specification:** `https://mikrotik-skill.vercel.app/openapi.json`
-
-#### 1. Cursor IDE (`.cursor/mcp.json` or Settings > MCP)
-```json
-{
-  "mcpServers": {
-    "mikrotik": {
-      "url": "https://mikrotik-skill.vercel.app/sse"
-    }
-  }
-}
-```
-
-#### 2. Windsurf IDE (`~/.codeium/windsurf/mcp_config.json`)
-```json
-{
-  "mcpServers": {
-    "mikrotik": {
-      "url": "https://mikrotik-skill.vercel.app/sse"
-    }
-  }
-}
-```
-
-#### 3. Claude Desktop (`claude_desktop_config.json`)
-```json
-{
-  "mcpServers": {
-    "mikrotik": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "https://mikrotik-skill.vercel.app/sse"]
-    }
-  }
-}
-```
-
-#### 4. VS Code (Cline / Roo Code)
-In Cline MCP Settings tab:
-- **Server Name:** `mikrotik`
-- **Type:** `sse`
-- **URL:** `https://mikrotik-skill.vercel.app/sse`
-
-#### 5. Claude Code CLI
-```bash
-claude mcp add --transport sse mikrotik https://mikrotik-skill.vercel.app/sse
-```
-
-#### 6. ChatGPT Custom GPT Actions
-1. In Custom GPT Editor -> **Actions** -> **Create new action**.
-2. Select **Import from URL** and enter:
-   `https://mikrotik-skill.vercel.app/openapi.json`
-3. Authentication: **None**. Save and publish.
-
----
-
-## CLI Usage (`mtik`)
+### CLI Subcommand Reference
 
 ```bash
-# Launch interactive Fullscreen TUI Dashboard & Wizards (or run `mtik` directly)
-mtik tui
+# Fleet, Discovery & Connection
+mtik login                           # Authenticate, detect REST vs Binary API, measure latency
+mtik test                            # Test active router connectivity
+mtik status                          # CPU, memory, uptime, DHCP leases, interface state
+mtik neighbors                       # Listen on MNDP UDP 5678 for LAN MikroTik devices
+mtik fleet --list                    # List saved AES-256 router profiles
+mtik fleet --add                     # Interactively encrypt & add a router profile
+mtik use <name>                      # Switch active router profile
+mtik devices                         # Inspect YAML/JSON inventory devices
 
-# Local linter and generators without a router connection
-mtik tui --offline
-mtik ui
-
-# Verify connectivity and active transport (REST vs Binary API)
-mtik test
-
-# Display system health, CPU utilization, and lease counters
-mtik status
-
-# Run automated 10-Pillar Security Audit
-mtik audit
-
-# Generate high-conversion Captive Hotspot Portal bundle
-mtik hotspot --model voucher --venue "Guest Lounge" --no-trial
-
-# Provision Curve25519 WireGuard client with terminal QR code
-mtik wireguard --name phone --ip 10.10.0.2/32 --endpoint vpn.example.com:13231 --server-pubkey "<router-public-key>" --output phone.conf
-
-# Calculate asymmetric Multi-WAN PCC load balancing script
-mtik pcc --wans "ISP1=2@192.0.2.1,ISP2=1@198.51.100.1" --lan bridge-lan
-
-# Lint RouterOS configuration script (.rsc) for security and syntax risks
-mtik lint /path/to/backup.rsc
-
-# Transpile legacy RouterOS v6 routing filters to modern v7 syntax
-mtik migrate-filter /path/to/v6-filters.rsc
-
-# Fleet Inventory: list and manage multi-router profiles
-mtik devices
-mtik inventory
-
-# Power-cycle PoE port and inspect real-time wattage / voltage
-mtik poe --cycle ether5
-
-# Real-time log triage and security forensic inspection
+# Diagnostics, Remediation & Rollback
+mtik doctor                          # Full NOC failure sweep, log triage & safe-fix suggestions
+mtik audit                           # Run 10-Pillar Security Audit
+mtik fix [findingId]                 # Preview & apply audit remediation with 30s watchdog
+mtik rollback [id]                   # Inspect journal or roll back a previous change
+mtik monitor                         # Live terminal interface RX/TX monitor
+mtik ping <target>                   # Execute ICMP ping directly from router
+mtik torch <interface>               # Capture live traffic flows on router interface
 mtik logs --topic firewall --limit 50
 
-# Deploy CAKE SQM anti-bufferbloat queues
+# Routing, Firewall, Interfaces & Hardware
+mtik mangle                          # Inspect firewall mangle 4-tier hierarchy
+mtik route-force --ip <ip> --table to_ISP1 --dry-run
+mtik lease                           # Inspect or reserve DHCP leases
 mtik queue --cake --target 192.168.88.0/24 --upload 50M --download 100M
+mtik poe --cycle ether5              # Inspect PoE wattage or power-cycle port
+mtik wifi                            # Inspect active wireless clients and RSSI
+mtik wg                              # Inspect WireGuard interfaces and peer handshakes
+mtik netwatch                        # Inspect Netwatch host status
+mtik container                       # Manage RouterOS v7 containers
+mtik adlist                          # Inspect DNS adblocker feeds
 
-# Inspect connected wireless clients and signal telemetry
-mtik wifi
-
-# List firewall mangle rules with index & hierarchy breakdown
-mtik mangle
-
-# Preview proposed route changes without applying (Dry-Run / Sandbox)
-mtik route-force --ip 192.168.88.50 --table to_ISP1 --dry-run
-
-# Safely force an internal IP to exit via a specific ISP table
-mtik route-force --ip 192.168.88.50 --table to_ISP1 --comment "Dev Server Priority"
-
-# Export sanitized configuration (all MACs, serials, passwords redacted)
-mtik backup --sanitize
-
-# Launch live interface throughput monitor
-mtik monitor
-
-# Manage Docker microservices on RouterOS v7 hardware
-mtik container
-mtik container --restart 0
-
-# Inspect DNS adblocker feed lists
-mtik adlist
-
-# Automatically install MCP server configuration into your local IDEs
-mtik install-mcp
-
-# Generate certified templates across all 10 MikroTik Certification tracks
-mtik template --list
-mtik template mtcswe --output mtcswe-switching.rsc
-
-# Read RouterOS records through REST
-mtik rest GET /ip/address
-
-# Preview raw scripts with explicit recovery and a reason (no write by default)
-mtik --reason "Reviewed operation" --rollback "<recovery-script>" exec "<forward-script>"
-
-# Query RouterOS v7 REST endpoints directly
-mtik rest GET /system/resource
-
-# Export optimized system prompt for ChatGPT Custom GPT or Claude.ai Project
-mtik prompt
-mtik prompt -o mikrotik-system-prompt.md
+# Offline Generators, Linter, REST & Updates
+mtik pcc --wans "ISP1=2@192.0.2.1,ISP2=1@198.51.100.1" --lan bridge-lan
+mtik wireguard --name laptop --ip 10.10.0.2/32 --endpoint vpn.example.com:13231 --server-pubkey "<key>" --output laptop.conf
+mtik hotspot --model voucher --venue "Guest Lounge" --no-trial
+mtik lint /path/to/config.rsc        # Static security & RouterOS v7 syntax linter
+mtik migrate-filter /path/to/v6.rsc  # Convert legacy v6 routing filters to v7
+mtik template mtcswe --output out.rsc
+mtik backup --sanitize               # Export secret-redacted backup JSON
+mtik rest GET /ip/address            # Direct RouterOS REST API read
+mtik --reason "Maintenance" --rollback "<undo>" exec "<script>"
+mtik update                          # Pull latest v2.x changes via Git and rebuild
+mtik install-mcp --target all --global
+mtik prompt -o mikrotik-prompt.md    # Export system instructions for Web AI
 ```
 
 ---
 
-## AI Agent Integration (Model Context Protocol - MCP)
+## AI Agent Integration (`mtik-mcp` & OpenAPI)
 
-This repository includes a production Model Context Protocol (MCP) server (`mtik-mcp`) allowing AI coding assistants to inspect, audit, and configure RouterOS v7 infrastructure safely.
+Configure your IDE cleanly using the Git-installed global binary (`mtik-mcp`) via `mtik install-mcp --target all --global`:
 
-### Cursor / Claude Desktop / Antigravity / Windsurf Config
-
-#### Option A: Zero-Install NPX (Recommended)
-Add this entry to your `mcp_config.json` or `claude_desktop_config.json`:
 ```json
 {
   "mcpServers": {
     "mikrotik": {
-      "command": "npx",
-      "args": ["-y", "mikrotik-skill", "mcp"],
+      "command": "mtik-mcp",
+      "args": [],
       "env": {
         "ROUTEROS_HOST": "192.168.88.1",
         "ROUTEROS_USER": "admin",
@@ -512,95 +311,106 @@ Add this entry to your `mcp_config.json` or `claude_desktop_config.json`:
 }
 ```
 
-#### Option B: Local Repository Build
-```json
-{
-  "mcpServers": {
-    "mikrotik": {
-      "command": "node",
-      "args": ["./dist/mcp/index.js"],
-      "env": {
-        "ROUTEROS_HOST": "192.168.88.1",
-        "ROUTEROS_USER": "admin",
-        "ROUTEROS_PASSWORD": "your_secure_password"
-      }
-    }
-  }
-}
-```
+### Registered Local MCP Tools (26 Tools)
 
-### Local MCP Router and Generator Tools
-
-The table below describes the local stdio tools. Public HTTP/SSE exposes only `mikrotik_generate_template`, `mikrotik_get_chat_prompt`, `mikrotik_sanitize_config`, `mikrotik_validate_routing_mark`, `mikrotik_calculate_pcc`, `mikrotik_provision_wireguard`, `mikrotik_migrate_filter`, `mikrotik_lint_config`, and `mikrotik_generate_hotspot_portal`. Router/inventory tools require local MCP. Provisioning outputs may intentionally contain secrets.
-
-| Tool | Category | Description |
+| Tool | Category | Scope / Description |
 | :--- | :--- | :--- |
-| `mikrotik_test_connection` | Diagnostic | Test connectivity and detect active transport (REST vs Binary API). |
-| `mikrotik_get_system_status` | Telemetry | Inspect CPU load, memory, disk, uptime, and interface states. |
-| `mikrotik_audit_security` | Security | Run comprehensive 10-Pillar Security Audit with actionable findings. |
-| `mikrotik_list_mangle` | Traffic Control | View firewall mangle rules with strict hierarchy ordering analysis. |
-| `mikrotik_force_routing` | Routing | Assign client IP to routing table with visual dry-run and 30s watchdog. |
-| `mikrotik_calculate_pcc` | Traffic Control | Compute mathematically sound PCC mangle and routing rules for asymmetric WANs. |
-| `mikrotik_provision_wireguard` | VPN | Generate Curve25519 keypairs, client configs, router commands, and ASCII QR codes. |
-| `mikrotik_generate_hotspot_portal` | Hotspot | Generate mobile-first captive portal bundles (voucher, user/pass, social, trial, QRIS). |
-| `mikrotik_migrate_filter` | Migration | Transpile legacy RouterOS v6 routing filters into v7 syntax. |
-| `mikrotik_lint_config` | Validation | Deterministic linter detecting plaintext secrets, open DNS, and inverted rules. |
-| `mikrotik_manage_dhcp_lease` | IP Services | Query and add static DHCP leases with MAC reservations. |
-| `mikrotik_export_sanitized_config` | Safety | Export anonymized configuration (redacting MACs, serials, passwords) for AI analysis. |
-| `mikrotik_manage_container` | Microservices | Inspect and restart Docker container instances on RouterOS hardware. |
-| `mikrotik_get_adlist_status` | DNS Security | Query active DNS adblocker feed lists and block counters. |
-| `mikrotik_generate_template` | Knowledge | Generate certified configurations across all 10 MikroTik Certification tracks. |
-| `mikrotik_list_devices` | Fleet | List and query multi-router profiles from YAML/JSON fleet inventory. |
-| `mikrotik_get_logs` | Forensics | Query live router system logs with topic-specific filtering (`firewall`, `warning`, etc.). |
-| `mikrotik_manage_poe` | Hardware | Inspect PoE wattage/voltage and power-cycle connected appliances. |
-| `mikrotik_manage_queues` | QoS | Deploy and manage low-latency CAKE / FQ-CoDel anti-bufferbloat queues. |
-| `mikrotik_get_wireless_clients` | Wireless | Query connected Wi-Fi clients, signal strength (RSSI), and PHY rates. |
-| `mikrotik_execute_command` | Execution | Preview arbitrary RouterOS scripts; apply locally with interactive approval and explicit rollback. |
-| `mikrotik_rest_query` | REST Client | Query RouterOS v7 `/rest/<endpoint>` with GET, POST, PUT, PATCH, DELETE. |
-| `mikrotik_get_chat_prompt` | Knowledge | Retrieve senior network engineer system prompt for ChatGPT and Claude.ai. |
+| `mikrotik_test_connection` | Diagnostics | Verify REST/Binary API reachability and measure round-trip latency. |
+| `mikrotik_get_system_status` | Telemetry | Retrieve board model, firmware, CPU/RAM load, uptime, and leases. |
+| `mikrotik_noc_diagnose` | Diagnostics | Execute NOC Doctor sweep across interfaces, Netwatch, WG peers, containers, logs. |
+| `mikrotik_audit_security` | Security | Run the 10-Pillar Security Audit with severity ratings and remediation commands. |
+| `mikrotik_list_mangle` | Traffic Control | Inspect mangle rules against the strict 4-tier ordering engine. |
+| `mikrotik_force_routing` | Routing | Route client traffic through `to_ISP1`/`to_ISP2` via dry-run and 30s watchdog. |
+| `mikrotik_list_rollback_points` | Safety | Inspect stored Quick Rollback Journal entries. |
+| `mikrotik_manage_dhcp_lease` | IP Services | Query and reserve static DHCP leases. |
+| `mikrotik_manage_container` | Microservices | Inspect or restart `/container` services. |
+| `mikrotik_get_adlist_status` | DNS Security | Query `/ip/dns/adlist` rules and hit counts. |
+| `mikrotik_manage_poe` | Hardware | Inspect PoE telemetry and cycle PoE ports safely. |
+| `mikrotik_manage_queues` | QoS | Deploy CAKE / FQ-CoDel queue policies. |
+| `mikrotik_get_wireless_clients` | Wireless | Query `/interface/wifi/registration-table` metrics. |
+| `mikrotik_get_wireguard_peers` | VPN | Inspect WireGuard interfaces and last-handshake telemetry. |
+| `mikrotik_get_logs` | Forensics | Filter router logs by topic and limit. |
+| `mikrotik_list_devices` | Fleet | List routers configured in fleet store and YAML inventory. |
+| `mikrotik_execute_command` | Execution | Preview RouterOS scripts; apply locally only with elicitation and explicit rollback. |
+| `mikrotik_rest_query` | REST Client | Query RouterOS `/rest/<path>` endpoints (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`). |
+| `mikrotik_export_sanitized_config` | Safety | Redact MACs, serials, passwords, and secrets from router exports. |
+| `mikrotik_calculate_pcc` | Offline Tool | Generate weighted asymmetric Multi-WAN PCC & FIB scripts. |
+| `mikrotik_provision_wireguard` | Offline Tool | Create Curve25519 keys, `.conf`, router commands, and QR codes. |
+| `mikrotik_generate_hotspot_portal` | Offline Tool | Build responsive HTML5 captive portals (`voucher`, `trial`, `user-pass`, `hybrid`). |
+| `mikrotik_migrate_filter` | Offline Tool | Migrate RouterOS v6 routing filters to v7 syntax. |
+| `mikrotik_lint_config` | Offline Tool | Static security & RouterOS v7 syntax analyzer for `.rsc` scripts. |
+| `mikrotik_generate_template` | Knowledge | Output certified configurations across 10 MikroTik certification tracks. |
+| `mikrotik_get_chat_prompt` | Knowledge | Retrieve system instructions for ChatGPT Custom GPT / Claude Projects. |
+
+> [!NOTE]
+> The hosted HTTP/SSE knowledge gateway (`mtik serve` / `https://mikrotik-skill.vercel.app`) exposes read-only offline tools (`mikrotik_generate_template`, `mikrotik_get_chat_prompt`, `mikrotik_sanitize_config`, `mikrotik_validate_routing_mark`, `mikrotik_calculate_pcc`, `mikrotik_provision_wireguard`, `mikrotik_migrate_filter`, `mikrotik_lint_config`, `mikrotik_generate_hotspot_portal`) and never touches router credentials.
 
 ---
 
-## Enterprise Documentation & Runbooks
+## Enterprise Runbooks & Knowledge Engine
 
-Deep-dive technical runbooks are available in [`.agents/skills/mikrotik/references/`](./.agents/skills/mikrotik/references/):
+22 modular engineering runbooks reside under [`.agents/skills/mikrotik/references/`](./.agents/skills/mikrotik/references/):
 
-| Runbook | Description |
+| Runbook | Focus Area |
 | :--- | :--- |
-| [Enterprise 802.1X / RADIUS](./.agents/skills/mikrotik/references/radius-8021x.md) | WPA2/WPA3-Enterprise, local CA generation, and Dynamic VLAN assignment. |
-| [Captive Portal & Walled Garden](./.agents/skills/mikrotik/references/hotspot-portal.md) | Mobile-first HTML5 login portal and OAuth/Payment Gateway whitelisting. |
-| [Modern CAKE QoS](./.agents/skills/mikrotik/references/qos-cake.md) | Anti-bufferbloat queuing and DSCP voice/interactive prioritization. |
-| [WireGuard Zero-Trust VPN](./.agents/skills/mikrotik/references/wireguard-vpn.md) | High-speed remote access tunnels and peer key management. |
-| [Docker Containers on RouterOS v7](./.agents/skills/mikrotik/references/docker-containers.md) | Deploying AdGuard Home, Cloudflare Tunnel, and Tailscale on router hardware. |
+| [cli-rest-complete-reference.md](./.agents/skills/mikrotik/references/cli-rest-complete-reference.md) | Complete RouterOS v7 CLI and REST API mapping. |
+| [enterprise-routing-ospf-bgp.md](./.agents/skills/mikrotik/references/enterprise-routing-ospf-bgp.md) | RouterOS v7 OSPFv2/v3 and `/routing bgp connection` templates. |
+| [mtcswe-advanced-switching.md](./.agents/skills/mikrotik/references/mtcswe-advanced-switching.md) | VLAN filtering, hardware offload, RSTP, DHCP snooping & DAI. |
+| [mtcine-mpls-vpls-vrf.md](./.agents/skills/mikrotik/references/mtcine-mpls-vpls-vrf.md) | L3VPN VRFs, MPLS LDP, and VPLS tunnels. |
+| [mtcewe-enterprise-wifi.md](./.agents/skills/mikrotik/references/mtcewe-enterprise-wifi.md) | Wi-Fi 6 (`/interface wifi`), CAPsMAN v2, and roaming profiles. |
+| [qos-cake.md](./.agents/skills/mikrotik/references/qos-cake.md) | CAKE / FQ-CoDel anti-bufferbloat queuing & FastTrack exemption. |
+| [wireguard-vpn.md](./.agents/skills/mikrotik/references/wireguard-vpn.md) | Zero-trust Curve25519 WireGuard tunnels and MTU/MSS tuning. |
+| [hotspot-portal.md](./.agents/skills/mikrotik/references/hotspot-portal.md) | Mobile-first HTML5 captive portal & Walled Garden architectures. |
+| [hardware-switch-matrix.md](./.agents/skills/mikrotik/references/hardware-switch-matrix.md) | Switch chip block diagrams (`E60iUGS`, `E50UG`, `RB1100AHx4`, `RB760iGS`). |
+| [log-triage-forensics.md](./.agents/skills/mikrotik/references/log-triage-forensics.md) | Systematic log triage and attack pattern identification. |
 
 ---
 
-## Development & Testing
+## Hardware Targets & Compatibility
+
+The repository targets **RouterOS v7.1+** across ARM, ARM64, x86/CHR, and MMIPS platforms:
+
+| Device Model | Part Number | CPU & Architecture | Memory / Storage | Primary Transports |
+| :--- | :--- | :--- | :--- | :--- |
+| **MikroTik hEX S (Refresh)** | `E60iUGS` | **ARM 32-bit** (EN7562CT Dual-Core 950 MHz) | 512 MB / 128 MB | Binary API (`8728`/`8729`) & REST (`443`/`80`) |
+| **MikroTik hEX Refresh** | `E50UG` | **ARM64** (EN7562CT Dual-Core 950 MHz) | 512 MB / 128 MB | Binary API (`8728`/`8729`) & REST (`443`/`80`) |
+| **MikroTik RB1100AHx4** | `RB1100AHx4` | **ARM 32-bit** (Annapurna AL21400 Quad-Core 1.4 GHz) | 1 GB / 128 MB | Binary API (`8728`/`8729`) & REST (`443`/`80`) |
+| **MikroTik hEX S (Legacy)** | `RB760iGS` | **MMIPS** (MT7621A Dual-Core 880 MHz) | 256 MB / 16 MB | Binary API (`8728`/`8729`) & REST (`443`/`80`) |
+
+> [!TIP]
+> **`E60iUGS` Container & Switching Notes:** Ports `ether2`–`ether5` attach to the EN7562CT switch chip with L2 Hardware Offload (`hw=yes`), while `ether1` connects directly to the CPU. Docker images on `E60iUGS` must target `linux/arm/v5` (`arm32v5`) to avoid illegal instruction traps.
+
+---
+
+## Development, Verification & Parity Testing
+
+Run the full cross-language verification suites locally:
 
 ```bash
-# Run strict TypeScript typechecking
+# 1. TypeScript typechecking, compilation, and unit/TUI tests
 npm run typecheck
-
-# Run automated unit tests
+npm run build
 npm test
 
-# Build production artifacts
-npm run build
+# 2. Pure-Rust core unit tests and strict Clippy lints
+cargo test -p mtik-core
+cargo clippy -p mtik-core -- -D warnings
+
+# 3. Verified TS <-> Rust behavioral parity gate
+rust-anything gate rust/safety-rs
+
+# 4. Tauri v2 Desktop frontend build & Rust backend lints
+npm --prefix apps/desktop run build
+cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
+
+# 5. Bundle native desktop installer for local OS
+npm --prefix apps/desktop run tauri build
 ```
 
 ---
 
-## Security & Vulnerability Reporting
+## Security Reporting & License
 
-Please report security issues directly to **Ardian Ryan** at **[me@ardianryan.com](mailto:me@ardianryan.com)**.  
-See [SECURITY.md](./SECURITY.md) for vulnerability disclosure procedures.
-
----
-
-## License
-
-Released under the **[GNU General Public License v3.0 (GPL-3.0)](./LICENSE)**.  
-Copyright (c) 2026 Ardian Ryan <me@ardianryan.com>.
-
-
-<!-- Security scan triggered at 2026-10-07 11:18:07 -->
+- **Security Disclosures:** Report vulnerabilities privately to **Ardian Ryan** at **[me@ardianryan.com](mailto:me@ardianryan.com)**. See [SECURITY.md](./SECURITY.md) for disclosure protocols and security boundaries.
+- **Contributing:** See [CONTRIBUTING.md](./CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
+- **License:** Distributed under the **[GNU General Public License v3.0 (GPL-3.0)](./LICENSE)**. Copyright (c) 2026 Ardian Ryan.

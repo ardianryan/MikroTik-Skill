@@ -1,0 +1,31 @@
+[package]
+name = "mtik-core"
+version = "2.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Pure Rust MikroTik RouterOS v7 NetDevOps, Winbox 1:1, MNDP, and NOC Doctor core engine"
+
+[dependencies]
+aes-gcm = "0.10"
+base64 = "0.22"
+chrono = "0.4"
+dirs = "6"
+hex = "0.4"
+qrcode = "0.14"
+rand = "0.8"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rustls = "0.23"
+rustls-pki-types = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-rustls = "0.26"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+webpki-roots = "0.26"
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+
+[lints.rust]
+unsafe_code = "forbid"

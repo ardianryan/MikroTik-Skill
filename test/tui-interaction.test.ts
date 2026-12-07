@@ -14,6 +14,8 @@ const { TuiDashboard } = await import('../src/tui/dashboard.js');
 const { TerminalScreen } = await import('../src/tui/screen.js');
 const { ConnectionManager } = await import('../src/client/connection-manager.js');
 const { SecurityAuditor } = await import('../src/safety/auditor.js');
+const { NocDoctor } = await import('../src/safety/noc-doctor.js');
+const { recordRollbackEntry } = await import('../src/safety/rollback-journal.js');
 const { saveProfile } = await import('../src/config/profile.js');
 const { addFleetDevice } = await import('../src/config/fleet.js');
 const { loadRouterConfig } = await import('../src/config/profile.js');
@@ -318,5 +320,109 @@ describe('TUI interactions with dummy routers', () => {
       await assert.rejects(new TuiDashboard().start(), /interactive terminal/);
       assert.equal(output.mock.callCount(), 0);
     } finally { if (original) Object.defineProperty(process.stdin, 'isTTY', original); else Reflect.deleteProperty(process.stdin, 'isTTY'); }
+  });
+
+  test('NOC Doctor diagnoses failures, toggles logs, and previews safe-fix without blind execution', async () => {
+    saveProfile('noc-fixture', fixtureConfig());
+    mock.method(ConnectionManager.prototype, 'testConnection', async () => ({ successful: true, host: '127.0.0.1', port: 9, transport: 'rest' as const, latencyMs: 1 }));
+    mock.method(ConnectionManager.prototype, 'getResource', async () => ({ version: '7.25', board: 'E60iUGS', 'cpu-load': '12', 'free-memory': '256', 'total-memory': '512' }));
+    mock.method(NocDoctor, 'diagnose', async () => ({
+      timestamp: '2026-12-07T00:00:00Z',
+      overallHealth: 'CRITICAL' as const,
+      summary: { boardModel: 'E60iUGS', version: '7.25', uptime: '1d', cpuLoad: 12, memoryUsedPercent: 50, hddFreePercent: 80, maxTempC: 48, activeInterfaces: 2, totalInterfaces: 5, netwatchDown: 0, wgPeersTotal: 1, wgPeersStale: 0, containersRunning: 1, containersStopped: 0 },
+      findings: [{
+        id: 'NOC-01', category: 'ROUTING_WAN' as const, severity: 'HIGH' as const,
+        title: 'FastTrack Bypasses Policy Routing',
+        plainImpact: 'Multi-WAN PCC limits are skipped.',
+        technicalDetail: 'fasttrack-connection missing connection-mark=no-mark',
+        recommendation: 'Exempt marked connections.',
+        autoFix: { title: 'Exempt FastTrack', command: '/ip firewall filter set [find action=fasttrack-connection] connection-mark=no-mark', rollback: '/ip firewall filter set [find action=fasttrack-connection] !connection-mark', risk: 'MEDIUM' as const },
+      }],
+      logSignatures: [{ signature: 'Login Brute-Force', count: 4, severity: 'HIGH' as const, sample: '203.0.113.9' }],
+      recentErrors: [{ time: '12:00:00', topics: 'system,error', message: 'fixture error line' }],
+    }));
+    const execMock = mock.method(ConnectionManager.prototype, 'executeScript', async () => ({}));
+    const view = harness('noc-fixture');
+    try {
+      await view.key('0'); await view.key('tab'); await view.key('return');
+      assert.match(view.text(), /FastTrack Bypasses Policy Routing/);
+      assert.match(view.text(), /Multi-WAN PCC limits are skipped/);
+      await view.key('g'); assert.match(view.text(), /fixture error line/);
+      await view.key('g'); await view.key('f');
+      assert.match(view.text(), /DRY-RUN PREVIEW & SAFE-MODE CONFIRMATION/);
+      await view.key('n');
+      assert.equal(execMock.mock.callCount(), 0);
+      await view.key('q'); await view.running;
+    } finally { view.dashboard.stop(); await view.running; }
+  });
+
+  test('RouterOS v7 Hub, Command Palette, Help Guide, Live Traffic & Quick Rollback work together', async () => {
+    saveProfile('v7-fixture', fixtureConfig());
+    mock.method(ConnectionManager.prototype, 'testConnection', async () => ({ successful: true, host: '127.0.0.1', port: 9, transport: 'rest' as const, latencyMs: 1 }));
+    mock.method(ConnectionManager.prototype, 'getResource', async () => ({ version: '7.25', board: 'RB5009', 'cpu-load': '10', 'free-memory': '500', 'total-memory': '1024' }));
+    mock.method(ConnectionManager.prototype, 'getInterfaces', async () => [{ name: 'ether1-wan', running: true, disabled: false, 'link-downs': 0, 'rx-error': 0, 'tx-error': 0 }]);
+    mock.method(ConnectionManager.prototype, 'getInterfaceTraffic', async (name: string) => ({ name, 'rx-bits-per-second': 15_000_000, 'tx-bits-per-second': 5_000_000 }));
+    mock.method(ConnectionManager.prototype, 'getWireguardInterfaces', async () => [{ name: 'wg0', 'listen-port': 13231 }]);
+    mock.method(ConnectionManager.prototype, 'getWireguardPeers', async () => [{ name: 'hq-peer', interface: 'wg0', 'endpoint-address': '198.51.100.2', 'last-handshake': '12s' }]);
+    mock.method(ConnectionManager.prototype, 'getContainers', async () => [{ '.id': '*1', name: 'adguard', status: 'running', interface: 'veth1' }]);
+    mock.method(ConnectionManager.prototype, 'getDnsAdlists', async () => [{ url: 'https://example.org/hosts.txt' }]);
+    mock.method(ConnectionManager.prototype, 'getDnsSettings', async () => ({ 'use-doh-server': 'https://dns.quad9.net/dns-query', 'verify-doh-cert': true }));
+    mock.method(ConnectionManager.prototype, 'getQueues', async () => [{ name: 'cake-lan', target: '192.168.88.0/24', 'max-limit': '50M/100M', queue: 'cake/cake' }]);
+    mock.method(ConnectionManager.prototype, 'getPoeStatus', async () => [{ name: 'ether8', 'poe-out-status': 'powered-on', 'poe-voltage': '48', 'poe-power': '6.2' }]);
+    mock.method(ConnectionManager.prototype, 'getNetwatch', async () => [{ host: '1.1.1.1', status: 'up', type: 'icmp' }]);
+
+    recordRollbackEntry({
+      routerName: 'v7-fixture',
+      host: '127.0.0.1',
+      actionTitle: 'Fixture QoS Change',
+      command: '/queue simple add name=q1',
+      rollback: '/queue simple remove [find where name=q1]',
+    });
+
+    const view = harness('v7-fixture');
+    try {
+      await view.key('?', '?');
+      assert.match(view.text(), /MikroTik TUI Guide/);
+      await view.key('escape');
+
+      await view.key('/', '/');
+      assert.match(view.text(), /Quick Command Palette/);
+      await view.key('escape');
+
+      await view.key('6'); await view.key('tab'); await view.key('return');
+      assert.match(view.text(), /15\.00 Mbps/);
+
+      await view.key('v'); await view.key('tab'); await view.key('return');
+      assert.match(view.text(), /hq-peer/);
+      await view.key('2'); assert.match(view.text(), /adguard/);
+      await view.key('3'); assert.match(view.text(), /example\.org\/hosts\.txt/);
+      await view.key('4'); assert.match(view.text(), /cake-lan/);
+      await view.key('5'); assert.match(view.text(), /powered-on/);
+
+      await view.key('b');
+      assert.match(view.text(), /Quick Rollback: Fixture QoS Change/);
+      await view.key('n');
+      await view.key('q'); await view.running;
+    } finally { view.dashboard.stop(); await view.running; }
+  });
+
+  test('Winbox 1:1 Explorer loads live menus, toggles rows via dry-run modal, and cancels safely', async () => {
+    saveProfile('winbox-fixture', fixtureConfig());
+    mock.method(ConnectionManager.prototype, 'testConnection', async () => ({ successful: true, host: '127.0.0.1', port: 9, transport: 'rest' as const, latencyMs: 1 }));
+    mock.method(ConnectionManager.prototype, 'getResource', async () => ({ version: '7.25', board: 'E60iUGS', 'cpu-load': '8', 'free-memory': '300', 'total-memory': '512' }));
+    mock.method(ConnectionManager.prototype, 'listMenu', async () => [
+      { '.id': '*1', name: 'ether1', type: 'ether', running: true, disabled: false, comment: 'WAN1' },
+    ]);
+    const setMock = mock.method(ConnectionManager.prototype, 'setMenuRecord', async () => ({}));
+    const view = harness('winbox-fixture');
+    try {
+      await view.key('w'); await view.key('tab'); await view.key('return');
+      assert.match(view.text(), /WAN1/);
+      await view.key('t');
+      assert.match(view.text(), /DRY-RUN PREVIEW & SAFE-MODE CONFIRMATION/);
+      await view.key('n');
+      assert.equal(setMock.mock.callCount(), 0);
+      await view.key('q'); await view.running;
+    } finally { view.dashboard.stop(); await view.running; }
   });
 });

@@ -62,7 +62,7 @@ describe('Security boundaries', () => {
     try {
       await server.connect(remote); await client.connect(local);
       const catalog = await client.listTools();
-      assert.ok(!catalog.tools.some((tool) => /list_devices|manage_|get_logs|test_connection/.test(tool.name)));
+      assert.ok(!catalog.tools.some((tool) => /list_devices|manage_|get_logs|test_connection|noc_diagnose|wireguard_peers|rollback_points/.test(tool.name)));
       const result = await client.callTool({ name: 'mikrotik_manage_queues', arguments: { action: 'create-cake', name: 'unsafe' } });
       assert.equal(result.isError, true);
       assert.equal(connect.mock.callCount(), 0);

@@ -1,6 +1,7 @@
 import chalk from 'chalk';
 import { TerminalScreen } from './screen.js';
-import { padRight, terminalLink, stringWidth, center } from './utils.js';
+import { padRight, terminalLink, stringWidth, center, truncate } from './utils.js';
+import type { MndpNeighbor } from '../client/mndp.js';
 import { getFleetStore, removeFleetDevice, type FleetStore } from '../config/fleet.js';
 
 export interface AddRouterForm {
@@ -14,9 +15,12 @@ export interface AddRouterForm {
 }
 
 export interface GatewayRenderContext {
-  gatewayMode: 'select' | 'add';
+  gatewayMode: 'select' | 'add' | 'neighbors';
   fleetStore: FleetStore;
   selectedFleetIndex: number;
+  neighbors: MndpNeighbor[];
+  selectedNeighborIndex: number;
+  isScanningNeighbors: boolean;
   isConnecting: boolean;
   connectingTargetName: string;
   gatewayError: string | null;
@@ -25,9 +29,12 @@ export interface GatewayRenderContext {
 }
 
 export interface GatewayKeyHandlerState {
-  gatewayMode: 'select' | 'add';
+  gatewayMode: 'select' | 'add' | 'neighbors';
   fleetStore: FleetStore;
   selectedFleetIndex: number;
+  neighbors: MndpNeighbor[];
+  selectedNeighborIndex: number;
+  isScanningNeighbors: boolean;
   gatewayError: string | null;
   addRouterField: number;
   addRouterForm: AddRouterForm;
@@ -35,6 +42,7 @@ export interface GatewayKeyHandlerState {
   stop: () => void;
   render: () => void;
   runAction: (action: () => void | Promise<void>) => void;
+  scanNeighbors: () => Promise<void>;
   attemptConnectDevice: (dev: { name: string; host: string; port: number; user: string; model?: string; preferBinary?: boolean }) => Promise<void>;
   submitAddRouterForm: () => Promise<void>;
 }
@@ -101,6 +109,13 @@ export function handleGatewayKey(
       return;
     }
 
+    if (keyName === 'm' || keyName === '3') {
+      state.gatewayMode = 'neighbors';
+      state.gatewayError = null;
+      state.runAction(() => state.scanNeighbors());
+      return;
+    }
+
     if (keyName === 'd') {
       const targetDev = devices[state.selectedFleetIndex];
       if (targetDev && devices.length > 0) {
@@ -110,6 +125,37 @@ export function handleGatewayKey(
         if (state.fleetStore.devices.length === 0) {
           state.gatewayMode = 'add';
         }
+        state.render();
+      }
+      return;
+    }
+  } else if (state.gatewayMode === 'neighbors') {
+    if (keyName === 'q') { state.stop(); return; }
+    if (keyName === 'escape' || keyName === '1') { state.gatewayMode = 'select'; state.render(); return; }
+    if (keyName === 'r') { state.runAction(() => state.scanNeighbors()); return; }
+    const list = state.neighbors;
+    if (keyName === 'up' || keyName === 'k') {
+      if (list.length > 0) { state.selectedNeighborIndex = (state.selectedNeighborIndex - 1 + list.length) % list.length; state.render(); }
+      return;
+    }
+    if (keyName === 'down' || keyName === 'j') {
+      if (list.length > 0) { state.selectedNeighborIndex = (state.selectedNeighborIndex + 1) % list.length; state.render(); }
+      return;
+    }
+    if (keyName === 'return' || keyName === 'enter' || keyName === 'space') {
+      const target = list[state.selectedNeighborIndex];
+      if (target) {
+        state.gatewayMode = 'add';
+        state.addRouterField = 0;
+        state.addRouterForm = {
+          name: target.identity.toLowerCase().replace(/[^a-z0-9_-]/g, '-') || 'mikrotik',
+          host: target.ipAddress,
+          port: '443',
+          user: 'admin',
+          password: '',
+          model: target.board || target.platform || 'MikroTik',
+          preferBinary: false,
+        };
         state.render();
       }
       return;
@@ -215,7 +261,7 @@ export function handleGatewayKey(
 
 export function renderAttributionFooter(screen: TerminalScreen, rows: number, cols: number): void {
   screen.moveTo(rows, 1);
-  const brand = chalk.gray(' MikroTik NetDevOps Suite v1.4.0');
+  const brand = chalk.gray(' MikroTik NetDevOps Suite v2.0.0');
   const authorLink = terminalLink('Ardian Ryan', 'https://github.com/ardianryan');
   const authorFull = `${chalk.gray('Engineered by ')}${chalk.cyan.bold(authorLink)}${chalk.gray(' (https://github.com/ardianryan) ')}`;
   const authorCompact = `${chalk.gray('Engineered by ')}${chalk.cyan.bold(authorLink)} `;
@@ -249,16 +295,18 @@ export function renderGatewayView(
 
   const bannerTitle = ' MIKROTIK NETDEVOPS SUITE • ROUTER GATEWAY & LOGIN ';
   lines.push(chalk.bold.cyan(bannerTitle));
-  lines.push(chalk.gray('[Ctrl+O] Offline linter & generators (no router needed)'));
+  lines.push(chalk.gray('[Ctrl+O] Offline tools (no router needed)  |  Tip: Press [?] inside dashboard for NOC Guide'));
 
-  const isSelect = ctx.gatewayMode === 'select';
-  const tab1 = isSelect
+  const tab1 = ctx.gatewayMode === 'select'
     ? chalk.bgCyan.black.bold(' [1] SELECT SAVED ROUTER ')
     : chalk.white(' [1] Select Saved Router ');
-  const tab2 = !isSelect
+  const tab2 = ctx.gatewayMode === 'add'
     ? chalk.bgCyan.black.bold(' [2] + ADD NEW ROUTER ')
     : chalk.white(' [2] + Add New Router ');
-  lines.push(`${tab1}   ${tab2}`);
+  const tab3 = ctx.gatewayMode === 'neighbors'
+    ? chalk.bgCyan.black.bold(' [3] LAN NEIGHBORS (MNDP) ')
+    : chalk.white(' [3] LAN Neighbors (MNDP) ');
+  lines.push(`${tab1}  ${tab2}  ${tab3}`);
   lines.push('');
 
   if (ctx.gatewayMode === 'select') {
@@ -302,9 +350,29 @@ export function renderGatewayView(
     lines.push(chalk.gray('─'.repeat(boxWidth - 4)));
     lines.push(
       chalk.gray(
-        `${chalk.cyan('[↑/↓]')} Select  ${chalk.green('[Enter]')} Login & Launch Dashboard  ${chalk.yellow('[A]')} Add  ${chalk.red('[D]')} Delete  ${chalk.magenta('[Ctrl+Q]')} Quit`
+        `${chalk.cyan('[↑/↓]')} Select  ${chalk.green('[Enter]')} Login  ${chalk.yellow('[A]')} Add  ${chalk.cyan('[M]')} MNDP Scan  ${chalk.red('[D]')} Delete  ${chalk.magenta('[Ctrl+Q]')} Quit`
       )
     );
+  } else if (ctx.gatewayMode === 'neighbors') {
+    lines.push(chalk.bold.white('MIKROTIK NEIGHBORS ON LAN (MNDP UDP 5678):'));
+    if (ctx.isScanningNeighbors) {
+      lines.push('');
+      lines.push(chalk.yellow('⏳ Listening for MikroTik Neighbor Discovery (MNDP) broadcasts...'));
+    } else if (ctx.neighbors.length === 0) {
+      lines.push('');
+      lines.push(chalk.yellow('  No MikroTik neighbors discovered on this L2 broadcast domain.'));
+      lines.push(chalk.gray('  Press [R] to re-scan, [A] to enter IP manually, or [Esc] to go back.'));
+    } else {
+      ctx.neighbors.slice(0, 7).forEach((n, idx) => {
+        const isSel = idx === ctx.selectedNeighborIndex;
+        const arrow = isSel ? chalk.cyan.bold(' ▶ ') : '   ';
+        const row = truncate(`${arrow}${padRight(n.identity, 14)} ${padRight(n.ipAddress, 16)} ${padRight(n.macAddress, 18)} ${n.board} (${n.version})`, boxWidth - 6);
+        lines.push(isSel ? chalk.bgCyan.black(padRight(row, boxWidth - 6)) : chalk.white(row));
+      });
+    }
+    lines.push('');
+    lines.push(chalk.gray('─'.repeat(boxWidth - 4)));
+    lines.push(chalk.gray(`${chalk.green('[Enter]')} Import to Add Form  ${chalk.cyan('[R]')} Re-scan  ${chalk.yellow('[Esc]')} Back`));
   } else {
     lines.push(chalk.bold.white('ONBOARDING: ENTER ROUTER CREDENTIALS:'));
     lines.push(chalk.gray('Fill in router details. Press [Enter] to proceed to the next field or submit.'));

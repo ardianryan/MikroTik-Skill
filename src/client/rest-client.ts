@@ -18,6 +18,15 @@ import type {
   AdlistItem,
   InterfaceTrafficMonitor,
   WebServerSettings,
+  LogItem,
+  SystemHealthSensor,
+  RouteItem,
+  NetwatchItem,
+  WireguardInterfaceItem,
+  WireguardPeerItem,
+  CertificateItem,
+  FileItem,
+  DhcpServerItem,
 } from './types.js';
 
 export class RouterOsRestClient {
@@ -269,6 +278,70 @@ export class RouterOsRestClient {
         return res[0] ?? null;
       }
       return res ?? null;
+  }
+
+  async getLogs(): Promise<LogItem[]> {
+    return this.request<LogItem[]>('/log');
+  }
+
+  async getSystemHealth(): Promise<SystemHealthSensor[]> {
+    return this.request<SystemHealthSensor[]>('/system/health');
+  }
+
+  async getRoutes(): Promise<RouteItem[]> {
+    return this.request<RouteItem[]>('/ip/route');
+  }
+
+  async getNetwatch(): Promise<NetwatchItem[]> {
+    return this.request<NetwatchItem[]>('/tool/netwatch');
+  }
+
+  async getWireguardInterfaces(): Promise<WireguardInterfaceItem[]> {
+    return this.request<WireguardInterfaceItem[]>('/interface/wireguard');
+  }
+
+  async getWireguardPeers(): Promise<WireguardPeerItem[]> {
+    return this.request<WireguardPeerItem[]>('/interface/wireguard/peers');
+  }
+
+  async getCertificates(): Promise<CertificateItem[]> {
+    return this.request<CertificateItem[]>('/certificate');
+  }
+
+  async getFiles(): Promise<FileItem[]> {
+    return this.request<FileItem[]>('/file');
+  }
+
+  async getDhcpServers(): Promise<DhcpServerItem[]> {
+    return this.request<DhcpServerItem[]>('/ip/dhcp-server');
+  }
+
+  async listMenu(menuPath: string): Promise<Array<Record<string, unknown>>> {
+    const clean = menuPath.startsWith('/') ? menuPath : `/${menuPath}`;
+    return this.request<Array<Record<string, unknown>>>(clean);
+  }
+
+  async addMenuRecord(menuPath: string, payload: Record<string, string>): Promise<unknown> {
+    const clean = menuPath.startsWith('/') ? menuPath : `/${menuPath}`;
+    return this.request(clean, 'PUT', payload);
+  }
+
+  async setMenuRecord(menuPath: string, id: string, patch: Record<string, string>): Promise<unknown> {
+    const clean = menuPath.startsWith('/') ? menuPath : `/${menuPath}`;
+    return this.request(`${clean}/${encodeURIComponent(id)}`, 'PATCH', patch);
+  }
+
+  async removeMenuRecord(menuPath: string, id: string): Promise<unknown> {
+    const clean = menuPath.startsWith('/') ? menuPath : `/${menuPath}`;
+    return this.request(`${clean}/${encodeURIComponent(id)}`, 'DELETE');
+  }
+
+  async runPing(address: string, count: number = 4): Promise<Array<Record<string, unknown>>> {
+    return this.request<Array<Record<string, unknown>>>('/ping', 'POST', { address, count });
+  }
+
+  async runTorch(iface: string, duration: string = '2s'): Promise<Array<Record<string, unknown>>> {
+    return this.request<Array<Record<string, unknown>>>('/tool/torch', 'POST', { interface: iface, duration });
   }
 }
 

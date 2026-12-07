@@ -2,11 +2,17 @@ import chalk from 'chalk';
 import { truncate, padRight, renderGauge, formatBytes } from './utils.js';
 import { listProfiles } from '../config/profile.js';
 import type { FleetStore } from '../config/fleet.js';
-import type { AuditItem } from '../client/types.js';
+import type { AuditItem, InterfaceItem, InterfaceTrafficMonitor } from '../client/types.js';
 import type { LintResult } from '../safety/linter.js';
 import type { WireGuardProvisionResult } from '../safety/wireguard.js';
 import { ConfigSanitizer } from '../safety/sanitizer.js';
 import { renderAttributionFooter, type AddRouterForm } from './gateway-view.js';
+import {
+  renderNocDoctorContent,
+  renderV7HubContent,
+  type NocViewContext,
+} from './noc-view.js';
+import { renderWinboxContent, type WinboxState } from './winbox-view.js';
 import { TerminalScreen } from './screen.js';
 
 export type TuiTab =
@@ -18,24 +24,31 @@ export type TuiTab =
   | 'monitor'
   | 'fleet'
   | 'linter'
-  | 'profiles';
+  | 'profiles'
+  | 'noc'
+  | 'v7hub'
+  | 'winbox';
 
 export interface NavItem {
   id: TuiTab;
   title: string;
   icon: string;
+  shortcut: string;
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'telemetry', title: 'System Telemetry', icon: '📊' },
-  { id: 'audit', title: '10-Pillar Audit', icon: '🛡️' },
-  { id: 'pcc', title: 'Multi-WAN PCC', icon: '🔀' },
-  { id: 'wireguard', title: 'WireGuard Studio', icon: '🔑' },
-  { id: 'hotspot', title: 'Hotspot Studio', icon: '📶' },
-  { id: 'monitor', title: 'Traffic Monitor', icon: '📈' },
-  { id: 'fleet', title: 'Fleet & Multi-Router', icon: '🖧' },
-  { id: 'linter', title: 'Config Linter', icon: '🔍' },
-  { id: 'profiles', title: 'Profiles & MCP', icon: '⚙️' },
+  { id: 'telemetry', title: 'System Telemetry', icon: '📊', shortcut: '1' },
+  { id: 'audit', title: '10-Pillar Audit', icon: '🛡️', shortcut: '2' },
+  { id: 'pcc', title: 'Multi-WAN PCC', icon: '🔀', shortcut: '3' },
+  { id: 'wireguard', title: 'WireGuard Studio', icon: '🔑', shortcut: '4' },
+  { id: 'hotspot', title: 'Hotspot Studio', icon: '📶', shortcut: '5' },
+  { id: 'monitor', title: 'Traffic Monitor', icon: '📈', shortcut: '6' },
+  { id: 'fleet', title: 'Fleet & Multi-Router', icon: '🖧', shortcut: '7' },
+  { id: 'linter', title: 'Config Linter', icon: '🔍', shortcut: '8' },
+  { id: 'profiles', title: 'Profiles & MCP', icon: '⚙️', shortcut: '9' },
+  { id: 'noc', title: 'NOC Doctor', icon: '🩺', shortcut: '0' },
+  { id: 'v7hub', title: 'RouterOS v7 Hub', icon: '⚡', shortcut: 'v' },
+  { id: 'winbox', title: 'Winbox 1:1 Explorer', icon: '🪟', shortcut: 'w' },
 ];
 
 export function renderHeader(
@@ -47,7 +60,7 @@ export function renderHeader(
   boardModel: string,
   routerOsVersion: string
 ): void {
-  const title = ' MikroTik NetDevOps Suite v1.4.0 ';
+  const title = ' MikroTik NetDevOps Suite v2.0.0 ';
   const connBadge =
     connectionStatus === 'connected'
       ? chalk.bgGreen.black(' ONLINE ')
@@ -74,16 +87,17 @@ export function renderNavigation(
   focused: boolean
 ): void {
   const lines: string[] = [];
+  const compact = height <= NAV_ITEMS.length * 2 + 2;
   NAV_ITEMS.forEach((item, idx) => {
     const isSelected = idx === selectedNavIndex;
-    const prefix = isSelected ? chalk.cyan.bold(' ▶ ') : '   ';
-    const label = `${item.icon} ${item.title}`;
+    const prefix = isSelected ? chalk.cyan.bold('▶') : ' ';
+    const label = `[${item.shortcut}] ${item.title}`;
     if (isSelected) {
-      lines.push(chalk.bgCyan.black(` ${prefix}${padRight(label, width - 8)} `));
+      lines.push(chalk.bgCyan.black(` ${prefix} ${padRight(truncate(label, width - 8), width - 8)} `));
     } else {
-      lines.push(chalk.white(`${prefix}${padRight(label, width - 8)}`));
+      lines.push(chalk.white(` ${prefix} ${padRight(truncate(label, width - 8), width - 8)}`));
     }
-    lines.push('');
+    if (!compact) lines.push('');
   });
 
   screen.drawBox(4, 1, height, width, {
@@ -95,22 +109,27 @@ export function renderNavigation(
 
 export function renderFooter(screen: TerminalScreen, rows: number, cols: number): void {
   screen.moveTo(rows - 1, 1);
-  const navHelp = chalk.cyan('[↑/↓/1-9] Navigate');
-  const tabHelp = chalk.yellow('[Tab] Focus');
-  const actionHelp = chalk.green('[Enter] Action');
-  const switchHelp = chalk.magenta.bold('[l] Switch Router');
-  const refreshHelp = chalk.blue('[r] Refresh');
+  const navHelp = chalk.cyan('[1-9/0/v/w] Nav');
+  const paletteHelp = chalk.green('[/] Palette');
+  const guideHelp = chalk.yellow('[?] Guide');
+  const tabHelp = chalk.white('[Tab] Pane');
+  const actionHelp = chalk.green('[Enter] Run');
+  const switchHelp = chalk.magenta.bold('[l] Router');
   const quitHelp = chalk.red('[q] Quit');
 
-  const footerText = ` ${navHelp}  ${tabHelp}  ${actionHelp}  ${switchHelp}  ${refreshHelp}  ${quitHelp} `;
-  const paddedFooter = padRight(footerText, cols);
+  const footerText = ` ${navHelp}  ${paletteHelp}  ${guideHelp}  ${tabHelp}  ${actionHelp}  ${switchHelp}  ${quitHelp} `;
+  const paddedFooter = padRight(truncate(footerText, cols), cols);
   screen.write(chalk.bgGray.black(paddedFooter));
 
   renderAttributionFooter(screen, rows, cols);
 }
 
-export interface TabViewsContext {
-  offline: boolean;
+export interface LiveTrafficSample {
+  iface: InterfaceItem;
+  traffic: InterfaceTrafficMonitor;
+}
+
+export interface TabViewsContext extends NocViewContext {
   cpuLoad: number;
   totalMemory: number;
   freeMemory: number;
@@ -119,6 +138,9 @@ export interface TabViewsContext {
   uptime: string;
   isAuditing: boolean;
   auditFindings: AuditItem[];
+  auditSelectedIndex: number;
+  trafficSamples: LiveTrafficSample[];
+  isLoadingTraffic: boolean;
   wizardResult: string | null;
   wireguardResult: WireGuardProvisionResult | null;
   wizardData: Record<string, string>;
@@ -129,6 +151,7 @@ export interface TabViewsContext {
   addRouterField: number;
   lintResult: LintResult | null;
   lintIndex: number;
+  winboxState: WinboxState;
 }
 
 export function renderTelemetryContent(lines: string[], width: number, ctx: TabViewsContext): void {
@@ -153,9 +176,11 @@ export function renderTelemetryContent(lines: string[], width: number, ctx: TabV
   lines.push(`  System Uptime   : ${chalk.bold.white(ctx.uptime)}`);
   lines.push('');
   lines.push(chalk.gray('─'.repeat(Math.max(10, width - 8))));
-  lines.push('');
-  lines.push('Interface topology is not inferred from a hardware example.');
-  lines.push(chalk.gray('Press [r] to poll router live telemetry, or [Tab] to navigate features.'));
+  lines.push(chalk.yellow.bold('Quick NOC Actions (Easier than Winbox):'));
+  lines.push(`  ${chalk.cyan('[0]')} NOC Doctor (Auto Crash/Error/Thermal/Link Audit)`);
+  lines.push(`  ${chalk.cyan('[2]')} 10-Pillar Security Audit + [f] Safe Auto-Fix`);
+  lines.push(`  ${chalk.cyan('[6]')} Live Port Traffic & Errors   ${chalk.cyan('[v]')} v7 Hub (WG/Docker/CAKE/PoE)`);
+  lines.push(chalk.gray('Press [/] for Command Palette, [?] for Beginner Guide, or [r] to refresh.'));
 }
 
 export function renderAuditContent(lines: string[], ctx: TabViewsContext): void {
@@ -175,10 +200,16 @@ export function renderAuditContent(lines: string[], ctx: TabViewsContext): void 
     return;
   }
 
-  lines.push(chalk.bold(`Audit Complete — ${ctx.auditFindings.length} Security Checks Evaluated:`));
+  lines.push(chalk.bold(`Audit Complete — ${ctx.auditFindings.length} Checks  ([↑/↓] Inspect, [f] Safe-Fix, [Space] Re-run):`));
   lines.push('');
 
-  ctx.auditFindings.slice(0, 10).forEach((f) => {
+  const sel = Math.max(0, Math.min(ctx.auditSelectedIndex, ctx.auditFindings.length - 1));
+  const start = Math.max(0, sel - 3);
+  const windowItems = ctx.auditFindings.slice(start, start + 6);
+
+  windowItems.forEach((f, offset) => {
+    const idx = start + offset;
+    const pointer = idx === sel ? chalk.cyan.bold('▶ ') : '  ';
     const badge =
       f.status === 'CRITICAL'
         ? chalk.bgRed.white.bold(' CRITICAL ')
@@ -186,12 +217,19 @@ export function renderAuditContent(lines: string[], ctx: TabViewsContext): void 
         ? chalk.bgYellow.black.bold(' WARN ')
         : f.status === 'PASS' ? chalk.bgGreen.black.bold(' PASS ') : f.status === 'UNKNOWN' ? chalk.bgYellow.black.bold(' UNKNOWN ') : chalk.bgBlue.white.bold(' INFO ');
 
-    lines.push(`  ${badge} ${chalk.bold.white(f.id || 'CHECK')}: ${f.title}`);
-    lines.push(`     ${chalk.gray(truncate(f.detail, 70))}`);
+    const fixable = f.remediationCommand && (f.status === 'CRITICAL' || f.status === 'WARN') ? chalk.green(' [FIX]') : '';
+    lines.push(`${pointer}${badge} ${chalk.bold.white(f.id || 'CHECK')}: ${f.title}${fixable}`);
   });
 
-  lines.push('');
-  lines.push(chalk.gray('Press [Space] to re-run audit. Remediation scripts available in CLI `mtik audit`.'));
+  const active = ctx.auditFindings[sel];
+  if (active) {
+    lines.push('');
+    lines.push(`  Detail: ${truncate(active.detail, 72)}`);
+    if (active.recommendation) lines.push(`  Rec   : ${chalk.cyan(truncate(active.recommendation, 72))}`);
+    if (active.remediationCommand && (active.status === 'CRITICAL' || active.status === 'WARN')) {
+      lines.push(`  ${chalk.bgGreen.black.bold(' Press [f] to Dry-Run & Safe-Fix ')} ${chalk.gray(truncate(active.remediationCommand, 48))}`);
+    }
+  }
 }
 
 export function renderPccContent(lines: string[], ctx: TabViewsContext): void {
@@ -223,12 +261,48 @@ export function renderHotspotContent(lines: string[], ctx: TabViewsContext): voi
   if (ctx.wizardResult) lines.push(...ctx.wizardResult.split('\n'));
 }
 
+function formatRateBps(bpsRaw: number | string | undefined): string {
+  const bps = Number(bpsRaw || 0);
+  if (!Number.isFinite(bps) || bps <= 0) return '0 Kbps';
+  if (bps >= 1_000_000_000) return `${(bps / 1_000_000_000).toFixed(2)} Gbps`;
+  if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(2)} Mbps`;
+  return `${(bps / 1000).toFixed(1)} Kbps`;
+}
+
 export function renderMonitorContent(lines: string[], ctx: TabViewsContext): void {
   lines.push(chalk.cyan.bold('Interface traffic monitor'));
-  lines.push('No traffic samples available in this TUI yet.');
-  lines.push('Live router monitoring is deferred; no example rates are displayed.');
-  if (!ctx.offline) lines.push('Use `mtik monitor` with a configured router for live samples.');
+  if (ctx.offline) {
+    lines.push('No traffic samples available in this TUI yet.');
+    lines.push('Live router monitoring is unavailable in offline mode.');
+    return;
+  }
+  if (ctx.isLoadingTraffic) {
+    lines.push(chalk.yellow('⏳ Polling live interface throughput & error counters...'));
+    return;
+  }
+  if (ctx.trafficSamples.length === 0) {
+    lines.push('No traffic samples available in this TUI yet.');
+    lines.push(chalk.bgCyan.black(' Press [Enter] or [r] to poll live RX/TX traffic & port errors '));
+    return;
+  }
+
+  lines.push(chalk.gray('Live RouterOS port throughput, link status, flaps, and errors ([Enter]/[r] to refresh):'));
+  lines.push('');
+  lines.push('  Port             State   RX Rate       TX Rate       Flaps   Err');
+  lines.push('  ───────────────────────────────────────────────────────────────────');
+  for (const sample of ctx.trafficSamples.slice(0, 9)) {
+    const running = sample.iface.running === true || sample.iface.running === 'true';
+    const state = running ? chalk.green('UP  ') : chalk.red('DOWN');
+    const name = padRight(truncate(sample.iface.name, 15), 15);
+    const rx = padRight(formatRateBps(sample.traffic['rx-bits-per-second']), 12);
+    const tx = padRight(formatRateBps(sample.traffic['tx-bits-per-second']), 12);
+    const flaps = String(sample.iface['link-downs'] ?? 0).padEnd(6, ' ');
+    const errs = Number(sample.iface['rx-error'] || 0) + Number(sample.iface['tx-error'] || 0);
+    lines.push(`  ${chalk.bold(name)}  ${state}    ${chalk.green(rx)}  ${chalk.blue(tx)}  ${flaps}  ${errs > 0 ? chalk.red(String(errs)) : chalk.gray('0')}`);
+  }
 }
+
+export { renderNocDoctorContent, renderV7HubContent, renderWinboxContent };
 
 export function renderAddRouterWizard(lines: string[], ctx: TabViewsContext): void {
   lines.push(chalk.yellow.bold('★ Interactive Onboarding: Add Router to Fleet'));
@@ -329,11 +403,11 @@ export function renderProfilesContent(lines: string[]): void {
   });
 
   lines.push('');
-  lines.push(chalk.bold('IDE MCP Integrations Supported:'));
-  lines.push(`  ${chalk.cyan('Cursor')}       : Add to .cursor/mcp.json -> command: npx -y mikrotik-skill mcp`);
-  lines.push(`  ${chalk.cyan('Claude Desktop')} : Add to claude_desktop_config.json`);
-  lines.push(`  ${chalk.cyan('Windsurf')}     : Add to ~/.codeium/windsurf/mcp_config.json`);
-  lines.push(`  ${chalk.cyan('VS Code')}      : Cline / Roo Code settings`);
+  lines.push(chalk.bold('IDE MCP Integrations Supported (Git / Local Build):'));
+  lines.push(`  ${chalk.cyan('Cursor')}         : .cursor/mcp.json -> command: mtik-mcp (or node dist/mcp/index.js)`);
+  lines.push(`  ${chalk.cyan('Antigravity')}    : ~/.gemini/config/mcp_config.json + skills synced from Git`);
+  lines.push(`  ${chalk.cyan('Claude Desktop')} : claude_desktop_config.json`);
+  lines.push(`  ${chalk.cyan('Windsurf')}       : ~/.codeium/windsurf/mcp_config.json`);
   lines.push('');
-  lines.push(chalk.gray('Auto-install MCP configuration into your IDEs via: `mtik install-mcp`'));
+  lines.push(chalk.gray('Auto-install via Git repo: `mtik install-mcp --global` or `./install.sh`'));
 }

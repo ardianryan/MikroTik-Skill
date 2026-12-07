@@ -1,9 +1,9 @@
 # AI Agent Guidelines & Repository Directives — MikroTik NetDevOps Suite
 
-This repository is a production-grade NetDevOps automation toolkit, Model Context Protocol (MCP) server, and AI engineering suite for MikroTik RouterOS v7. All AI coding assistants working in this repository must adhere strictly to the engineering rules below.
+This repository (v2.0) is a production-grade NetDevOps automation toolkit, Model Context Protocol (MCP) server, native Tauri v2 Desktop GUI powered by pure Rust (`crates/mtik-core`), and AI engineering suite for MikroTik RouterOS v7. All AI coding assistants working in this repository must adhere strictly to the engineering rules below.
 
 ## Code and Architecture Directives
-1. **Clean Architecture:** Maintain strict separation of concerns between `client/` (I/O transport), `config/` (credentials), `safety/` (validation, audit, diff), and `cli/`/`mcp/` (interfaces).
+1. **Clean Architecture:** Maintain strict separation of concerns across TypeScript layers (`client/` I/O transport, `config/` credentials, `safety/` validation/audit/diff, `cli/`/`mcp/`/`tui/` interfaces), pure Rust core (`crates/mtik-core/`), and the Tauri v2 Desktop shell (`apps/desktop/`).
 2. **Type Safety:** 100% strict TypeScript types. Avoid `any` wherever possible.
 3. **Vendor-Neutral Terminology:** Never use commercial ISP brand names. Always refer to `ISP1`, `ISP2`, `WAN1`, `WAN2`, `Primary ISP`, or `Secondary ISP`.
 4. **Credential Isolation:** Never log, print, or leak raw passwords, authorization tokens, or secrets. Always use `sanitizeConfig` or equivalent masking.

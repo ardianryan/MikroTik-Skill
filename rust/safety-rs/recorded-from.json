@@ -1,0 +1,15 @@
+{
+  "unit": "src/safety/",
+  "files": 18,
+  "fingerprint": "e9e9448375378918",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 2999,
+  "cases_hash": "7758b559a4040c3a",
+  "generated": 2999,
+  "dropped": 0,
+  "inapplicable": 0
+}

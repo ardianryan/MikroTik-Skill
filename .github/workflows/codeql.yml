@@ -1,0 +1,82 @@
+name: CodeQL & Security Integrity
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  schedule:
+    - cron: '17 3 * * 1'
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+jobs:
+  codeql-analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: javascript-typescript
+            build-mode: none
+          - language: actions
+            build-mode: none
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Autobuild
+        if: matrix.build-mode == 'autobuild'
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  rust-and-csp-integrity:
+    name: Rust & UI Security Integrity
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Install dependencies (no scripts)
+        run: npm ci --ignore-scripts
+
+      - name: Dependency vulnerability check
+        run: npm audit --audit-level=moderate
+
+      - name: Verify unsafe_code forbid & CSP hygiene
+        run: |
+          grep -q 'unsafe_code = "forbid"' crates/mtik-core/Cargo.toml
+          ! grep -rn "dangerouslySetInnerHTML" apps/desktop/src/
+          ! grep -q "unsafe-inline" apps/desktop/src-tauri/tauri.conf.json
+
+      - name: Run Rust core tests and strict Clippy
+        run: |
+          cargo test -p mtik-core
+          cargo clippy -p mtik-core -- -D warnings

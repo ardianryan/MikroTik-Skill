@@ -1,0 +1,416 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/safety/",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "safety-rs",
+  "exports": [
+    {
+      "name": "formatRuleDiff",
+      "file": "src/safety/diff.ts",
+      "line": 11,
+      "params": [
+        {
+          "name": "diff",
+          "ts_type": "DiffEntry",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "formatBatchDiff",
+      "file": "src/safety/diff.ts",
+      "line": 53,
+      "params": [
+        {
+          "name": "diffs",
+          "ts_type": "DiffEntry[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseRouterOsDurationSeconds",
+      "file": "src/safety/noc-doctor.ts",
+      "line": 93,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "number | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parsePccWanSpecs",
+      "file": "src/safety/pcc-calculator.ts",
+      "line": 22,
+      "params": [
+        {
+          "name": "specs",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "WanInput[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "quoteRouterOs",
+      "file": "src/safety/validation.ts",
+      "line": 93,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "escapeHtml",
+      "file": "src/safety/validation.ts",
+      "line": 98,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "schedulerStart",
+      "file": "src/safety/watchdog.ts",
+      "line": 11,
+      "params": [
+        {
+          "name": "date",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "time",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "{ 'start-date': string; 'start-time': string }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "validateWinboxMenuPath",
+      "file": "src/safety/winbox-catalog.ts",
+      "line": 453,
+      "params": [
+        {
+          "name": "rawPath",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "menuPathToCliPrefix",
+      "file": "src/safety/winbox-catalog.ts",
+      "line": 466,
+      "params": [
+        {
+          "name": "menuPath",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "validateRowId",
+      "file": "src/safety/winbox-catalog.ts",
+      "line": 470,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildMenuAddCommand",
+      "file": "src/safety/winbox-catalog.ts",
+      "line": 478,
+      "params": [
+        {
+          "name": "menuPath",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "payload",
+          "ts_type": "Record<string, string>",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildMenuSetCommand",
+      "file": "src/safety/winbox-catalog.ts",
+      "line": 486,
+      "params": [
+        {
+          "name": "menuPath",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "patch",
+          "ts_type": "Record<string, string>",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildMenuRemoveCommand",
+      "file": "src/safety/winbox-catalog.ts",
+      "line": 493,
+      "params": [
+        {
+          "name": "menuPath",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "SecurityAuditor",
+      "file": "src/safety/auditor.ts",
+      "line": 5,
+      "reason": "class: kept on request"
+    },
+    {
+      "name": "HotspotPortalGenerator",
+      "file": "src/safety/hotspot-generator.ts",
+      "line": 22,
+      "reason": "class: static method `generate`"
+    },
+    {
+      "name": "RouterOsLinter",
+      "file": "src/safety/linter.ts",
+      "line": 27,
+      "reason": "class: static method `lint`"
+    },
+    {
+      "name": "lintLocalFile",
+      "file": "src/safety/local-artifacts.ts",
+      "line": 13,
+      "reason": "kept on request"
+    },
+    {
+      "name": "lintReport",
+      "file": "src/safety/local-artifacts.ts",
+      "line": 33,
+      "reason": "kept on request"
+    },
+    {
+      "name": "exportLocalArtifacts",
+      "file": "src/safety/local-artifacts.ts",
+      "line": 38,
+      "reason": "kept on request"
+    },
+    {
+      "name": "guardMutation",
+      "file": "src/safety/mutation.ts",
+      "line": 36,
+      "reason": "kept on request"
+    },
+    {
+      "name": "NocDoctor",
+      "file": "src/safety/noc-doctor.ts",
+      "line": 314,
+      "reason": "class: kept on request"
+    },
+    {
+      "name": "MangleOrderEngine",
+      "file": "src/safety/order-engine.ts",
+      "line": 12,
+      "reason": "class: static method `isBypassRule`, static method `isPccRule`, static method `isDedicatedRoutingRule`, static method `validateRoutingMark`, static method `analyzePlacement`"
+    },
+    {
+      "name": "PccCalculator",
+      "file": "src/safety/pcc-calculator.ts",
+      "line": 42,
+      "reason": "class: static method `calculate`"
+    },
+    {
+      "name": "ChatPromptExporter",
+      "file": "src/safety/prompt-export.ts",
+      "line": 1,
+      "reason": "class: kept on request"
+    },
+    {
+      "name": "listRollbackEntries",
+      "file": "src/safety/rollback-journal.ts",
+      "line": 23,
+      "reason": "kept on request"
+    },
+    {
+      "name": "recordRollbackEntry",
+      "file": "src/safety/rollback-journal.ts",
+      "line": 38,
+      "reason": "kept on request"
+    },
+    {
+      "name": "markRollbackExecuted",
+      "file": "src/safety/rollback-journal.ts",
+      "line": 60,
+      "reason": "kept on request"
+    },
+    {
+      "name": "RoutingMigrator",
+      "file": "src/safety/routing-migrator.ts",
+      "line": 15,
+      "reason": "class: static method `migrateScript`"
+    },
+    {
+      "name": "ConfigSanitizer",
+      "file": "src/safety/sanitizer.ts",
+      "line": 1,
+      "reason": "class: static method `sanitizeText`, static method `sanitizeOutput`, static method `sanitizeObject`, static method `sanitizeJson`"
+    },
+    {
+      "name": "CertifiedTemplateGenerator",
+      "file": "src/safety/templates.ts",
+      "line": 20,
+      "reason": "class: kept on request"
+    },
+    {
+      "name": "validateJsonBudget",
+      "file": "src/safety/validation.ts",
+      "line": 6,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    },
+    {
+      "name": "parseKnowledgeArgs",
+      "file": "src/safety/validation.ts",
+      "line": 86,
+      "reason": "kept on request"
+    },
+    {
+      "name": "parseLocalArgs",
+      "file": "src/safety/validation.ts",
+      "line": 134,
+      "reason": "kept on request"
+    },
+    {
+      "name": "toolInputSchema",
+      "file": "src/safety/validation.ts",
+      "line": 145,
+      "reason": "kept on request"
+    },
+    {
+      "name": "SafeModeWatchdog",
+      "file": "src/safety/watchdog.ts",
+      "line": 24,
+      "reason": "class: kept on request"
+    },
+    {
+      "name": "WireGuardProvisioner",
+      "file": "src/safety/wireguard.ts",
+      "line": 29,
+      "reason": "class: kept on request"
+    }
+  ],
+  "end_state": "scaffold"
+}

@@ -5,6 +5,7 @@ import { ConnectionManager } from '../../client/connection-manager.js';
 import { ConfigSanitizer } from '../../safety/sanitizer.js';
 import { MangleOrderEngine } from '../../safety/order-engine.js';
 import { formatBatchDiff, type DiffEntry } from '../../safety/diff.js';
+import { discoverMndpNeighbors } from '../../client/mndp.js';
 import type { InterfaceTrafficMonitor } from '../../client/types.js';
 
 export function registerNetworkCommands(program: Command, ctx: CliContext): void {
@@ -317,6 +318,124 @@ export function registerNetworkCommands(program: Command, ctx: CliContext): void
         console.log('');
       } catch (err) {
         console.error(chalk.red(`Failed to fetch wireless clients: ${ConfigSanitizer.sanitizeText(err instanceof Error ? err.message : String(err))}`));
+        process.exitCode = 1;
+      } finally {
+        await conn.close();
+      }
+    });
+
+  program
+    .command('wg')
+    .alias('wireguard-peers')
+    .description('Inspect live WireGuard interfaces and peer handshake health.')
+    .action(async () => {
+      const config = ctx.activeConfig();
+      const conn = new ConnectionManager(config, ctx.cliMutationOptions(config));
+      try {
+        const [ifaces, peers] = await Promise.all([conn.getWireguardInterfaces(), conn.getWireguardPeers()]);
+        console.log(chalk.cyan.bold(`\n=== WireGuard Live Status [${config.host}] ===`));
+        console.log(`Interfaces (${ifaces.length}): ${ifaces.map((i) => `${i.name}:${i['listen-port'] || '-'}`).join(', ') || 'none'}`);
+        if (peers.length === 0) {
+          console.log(chalk.gray('No WireGuard peers configured.\n'));
+          return;
+        }
+        for (const p of peers) {
+          const name = p.name || p.comment || p['allowed-address'] || 'peer';
+          const ep = p['endpoint-address'] ? `${p['endpoint-address']}:${p['endpoint-port'] || ''}` : 'roaming';
+          console.log(`  • ${chalk.bold(name.padEnd(18, ' '))} IF:${(p.interface || 'wg0').padEnd(8, ' ')} EP:${ep.padEnd(22, ' ')} Handshake:${chalk.cyan(p['last-handshake'] || 'never')}`);
+        }
+        console.log('');
+      } catch (err) {
+        console.error(chalk.red(`WireGuard inspection failed: ${ConfigSanitizer.sanitizeText(err instanceof Error ? err.message : String(err))}`));
+        process.exitCode = 1;
+      } finally {
+        await conn.close();
+      }
+    });
+
+  program
+    .command('netwatch')
+    .description('Inspect RouterOS Netwatch uplink/host monitors (UP/DOWN).')
+    .action(async () => {
+      const config = ctx.activeConfig();
+      const conn = new ConnectionManager(config, ctx.cliMutationOptions(config));
+      try {
+        const items = await conn.getNetwatch();
+        console.log(chalk.cyan.bold(`\n=== Netwatch Monitors (${items.length}) [${config.host}] ===\n`));
+        if (items.length === 0) {
+          console.log(chalk.gray('No Netwatch monitors configured.\n'));
+          return;
+        }
+        for (const item of items) {
+          const up = (item.status || '').toLowerCase() === 'up';
+          const badge = up ? chalk.green('[UP]  ') : chalk.red('[DOWN]');
+          console.log(`  ${badge} ${(item.host || '-').padEnd(18, ' ')} type=${item.type || 'icmp'} since=${item.since || '-'} ${item.comment || ''}`);
+        }
+        console.log('');
+      } catch (err) {
+        console.error(chalk.red(`Netwatch inspection failed: ${ConfigSanitizer.sanitizeText(err instanceof Error ? err.message : String(err))}`));
+        process.exitCode = 1;
+      } finally {
+        await conn.close();
+      }
+    });
+
+  program
+    .command('neighbors')
+    .alias('mndp')
+    .description('Discover MikroTik routers on the local L2 LAN via MNDP (UDP 5678).')
+    .option('-t, --timeout <ms>', 'Discovery listen window in milliseconds', '2200')
+    .action(async (opts: { timeout?: string }) => {
+      const timeoutMs = Number(opts.timeout || 2200) || 2200;
+      console.log(chalk.cyan.bold(`Scanning LAN for MikroTik MNDP neighbors (${timeoutMs}ms)...`));
+      const neighbors = await discoverMndpNeighbors(timeoutMs);
+      if (neighbors.length === 0) {
+        console.log(chalk.gray('No MikroTik neighbors found on local broadcast domain.\n'));
+        return;
+      }
+      for (const n of neighbors) {
+        console.log(`  • ${chalk.bold(n.identity.padEnd(16, ' '))} ${chalk.cyan(n.ipAddress.padEnd(16, ' '))} ${n.macAddress}  ${n.board} (${n.version}) [${n.interfaceName}]`);
+      }
+      console.log('');
+    });
+
+  program
+    .command('ping <target>')
+    .description('Run live ICMP ping diagnostic directly from the active MikroTik router.')
+    .option('-c, --count <number>', 'Packet count (1-10)', '4')
+    .action(async (target: string, opts: { count?: string }) => {
+      const config = ctx.activeConfig();
+      const conn = new ConnectionManager(config, ctx.cliMutationOptions(config));
+      try {
+        const rows = await conn.runPing(target, Number(opts.count || 4) || 4);
+        console.log(chalk.cyan.bold(`\n=== Router Ping to ${target} [${config.host}] ===`));
+        for (const r of rows) {
+          console.log(`  seq=${r.seq ?? '-'}  host=${r.host || target}  time=${r.time || r.status || 'timeout'}  ttl=${r.ttl ?? '-'}`);
+        }
+        console.log('');
+      } catch (err) {
+        console.error(chalk.red(`Ping failed: ${ConfigSanitizer.sanitizeText(err instanceof Error ? err.message : String(err))}`));
+        process.exitCode = 1;
+      } finally {
+        await conn.close();
+      }
+    });
+
+  program
+    .command('torch <interface>')
+    .description('Capture a 2-second live packet flow snapshot (Torch) on a router interface.')
+    .action(async (iface: string) => {
+      const config = ctx.activeConfig();
+      const conn = new ConnectionManager(config, ctx.cliMutationOptions(config));
+      try {
+        const rows = await conn.runTorch(iface);
+        console.log(chalk.cyan.bold(`\n=== Live Torch Snapshot [${iface}] (${rows.length} flows) ===`));
+        for (const r of rows.slice(0, 20)) {
+          console.log(`  src=${String(r['src-address'] || '-').padEnd(18, ' ')} dst=${String(r['dst-address'] || '-').padEnd(18, ' ')} tx=${r.tx || '-'} rx=${r.rx || '-'}`);
+        }
+        console.log('');
+      } catch (err) {
+        console.error(chalk.red(`Torch failed: ${ConfigSanitizer.sanitizeText(err instanceof Error ? err.message : String(err))}`));
         process.exitCode = 1;
       } finally {
         await conn.close();

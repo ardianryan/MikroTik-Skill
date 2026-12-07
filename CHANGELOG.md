@@ -8,6 +8,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-07
+
+### Added
+- **Pure-Rust Engine (`crates/mtik-core`) & Verified `rust-anything` Parity Gate (`rust/safety-rs`)**:
+  - Standalone zero-Node Rust library powering native desktop operations: RouterOS REST API (`443`/`80`), native RouterOS Binary API (`8728`/`8729` TLS), MNDP UDP `5678` LAN neighbor listener, AES-256-GCM fleet cryptography (compatible with `~/.mikrotik-skill/fleet.json`), 30-second Safe-Mode Watchdog, Quick Rollback Journal, NOC Doctor, 10-Pillar Security Auditor, Winbox 1:1 Catalog & CRUD builders, Multi-WAN PCC, Curve25519 WireGuard + SVG QR, Hotspot Portal generator, and `.rsc` Linter.
+  - Bridged N-API safety crate (`rust/safety-rs`) verified against `2,999/2,999` recorded cases plus randomized fresh/perturbed property checks via `rust-anything gate`.
+- **Cross-Platform Tauri v2 Dual-Mode Desktop GUI (`apps/desktop`)**:
+  - Native desktop binaries (`.exe`/`.msi`, `.dmg`/`.app`, `.AppImage`/`.deb`) built directly over `mtik-core` with zero bundled Node.js runtime.
+  - **Gateway & MNDP**: Encrypted AES-256 router fleet manager + one-click LAN discovery via MNDP UDP `5678`.
+  - **Easy NOC Mode**: NOC Doctor (dual plain-impact & root-cause explanations with one-click Guarded Safe-Fix), 10-Pillar Security Audit, Live Interface Traffic polling, Offline Guided Tools (PCC, WireGuard QR, Hotspot, Linter), and Quick Rollback Journal.
+  - **Winbox 1:1 Pro Mode**: Collapsible tree spanning 27+ curated Winbox menus plus Universal `/rest/...` explorer, multi-tab workspace, Ping & Torch diagnostics, filterable live tables, row inspector, and Add/Toggle/Edit/Remove previews guarded by the 30-second Safe-Mode Watchdog.
+  - Global `Ctrl+K` Command Palette (`Cmd+K` on macOS) and automated multi-OS GitHub Actions release workflow (`.github/workflows/desktop-release.yml`).
+- **TUI & CLI Winbox 1:1, NOC Doctor, Control Hub & Quick Rollback**:
+  - Fullscreen Winbox 1:1 Explorer (`[w]`) and MNDP Neighbor Discovery (`[m]`/`[3]`) directly inside `mtik` TUI, plus `mtik doctor`, `mtik rollback`, `mtik neighbors`, `mtik ping`, `mtik torch`, `mtik wg`, `mtik netwatch`, and `mtik update`.
+  - Git-first installation script (`./install.sh`) and zero-token upgrades (`mtik update`), removing legacy `npx` dependencies.
+
+### Fixed
+- Resolved native Binary API (`8728`/`8729`) dispatch in `crates/mtik-core` (`binary_api.rs`) so Binary API fleet profiles execute natively rather than sending HTTP REST requests to API ports.
+- Aligned OS hostname resolution in `crates/mtik-core/src/fleet.rs` with Node's `os.hostname()` so AES-256-GCM fleet credentials saved from CLI/TUI decrypt identically inside the Tauri Desktop GUI.
+- Added strict regex capture fixes in `crates/mtik-core/src/sanitizer.rs` and resolved Rust 1.98 Clippy lints across all workspace crates.
+
+### Changed
+- **Automated Security & Integrity CI (`.github/workflows/codeql.yml`)**:
+  - Added GitHub CodeQL analysis (`javascript-typescript` & `actions`), `npm audit --audit-level=moderate`, compiler `unsafe_code = "forbid"` enforcement, and strict Tauri CSP (`style-src 'self'`) verification.
+- **Adaptive NOC Studio UI/UX (`apps/desktop`)**:
+  - Added Light/Dark theme persistence, **Summary / Engineer** view switcher, responsive 3-state drawer/touch layout, and replaced inline SVG HTML injection with encoded image URIs.
+- **Cross-OS Release & Packages**:
+  - Bumped all Node, Rust, CLI, MCP, OpenAPI, and Tauri manifests cleanly to `2.0.0`.
+  - Standardized all repository documentation (`README.md`, `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`, `AGENTS.md`, and `.agents/skills/mikrotik/`) to **v2.0.0** in 100% English.
+
 ## [1.4.0] - 2026-11-09
 
 ### Added

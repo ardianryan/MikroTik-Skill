@@ -1,46 +1,51 @@
 import { ConfigSanitizer } from '../safety/sanitizer.js';
-import { PccSchema, HotspotSchema, WireGuardSchema } from '../safety/validation.js';
 import chalk from 'chalk';
 import { TextForm, type FormKey } from './form.js';
-import { exportLocalArtifacts, lintLocalFile, lintReport, type LocalArtifact } from '../safety/local-artifacts.js';
+import { exportLocalArtifacts, type LocalArtifact } from '../safety/local-artifacts.js';
 import type { LintResult } from '../safety/linter.js';
 import { z } from 'zod';
 import { TerminalScreen } from './screen.js';
 import { truncate } from './utils.js';
+import { saveAddRouterForm, triggerFleetKey, triggerHotspotWizard, triggerLinterKey, triggerPccWizard, triggerWireguardWizard, type WizardHost } from './wizards.js';
+import type { AuditItem } from '../client/types.js';
 import { renderGatewayView, handleGatewayKey, type AddRouterForm, type GatewayRenderContext } from './gateway-view.js';
 import {
-  renderHeader,
-  renderNavigation,
-  renderFooter,
-  renderTelemetryContent,
-  renderAuditContent,
-  renderPccContent,
-  renderWireguardContent,
-  renderHotspotContent,
-  renderMonitorContent,
-  renderFleetContent,
-  renderLinterContent,
-  renderProfilesContent,
-  NAV_ITEMS,
-  type TuiTab,
-  type TabViewsContext,
+  renderHeader, renderNavigation, renderFooter, renderTelemetryContent, renderAuditContent,
+  renderPccContent, renderWireguardContent, renderHotspotContent, renderMonitorContent,
+  renderFleetContent, renderLinterContent, renderProfilesContent, renderNocDoctorContent,
+  renderV7HubContent, renderWinboxContent, NAV_ITEMS,
+  type LiveTrafficSample, type TuiTab, type TabViewsContext,
 } from './tab-views.js';
-import { ConnectionManager } from '../client/connection-manager.js';
-import { sanitizeConfig, getDeviceConfig, loadRouterConfig, RouterConfigSchema, type RouterConfig } from '../config/profile.js';
+import type { NocReport } from '../safety/noc-doctor.js';
 import {
-  getFleetStore,
-  addFleetDevice,
-  removeFleetDevice,
-  setActiveFleetDevice,
-  getActiveFleetDevice,
-  fleetDeviceToRouterConfig,
-  type FleetStore,
-} from '../config/fleet.js';
-import { SecurityAuditor } from '../safety/auditor.js';
-import type { AuditItem } from '../client/types.js';
-import { PccCalculator } from '../safety/pcc-calculator.js';
-import { WireGuardProvisioner, type WireGuardProvisionResult } from '../safety/wireguard.js';
-import { HotspotPortalGenerator, type HotspotAuthModel } from '../safety/hotspot-generator.js';
+  renderCommandPaletteLines,
+  renderHelpGuideLines,
+} from './palette.js';
+import {
+  renderSafeMutationModal,
+  type PendingSafeMutation,
+  type V7HubSnapshot,
+  type V7SubTab,
+} from './noc-view.js';
+import {
+  handleAuditTabKey,
+  handleNocTabKey,
+  handlePaletteKey,
+  handlePendingMutationKey,
+  handleV7TabKey,
+  loadV7Hub,
+  pollLiveTraffic,
+  runNocDiagnose,
+  triggerQuickRollback,
+  type NocControllerHost,
+} from './noc-controller.js';
+import { ConnectionManager } from '../client/connection-manager.js';
+import { sanitizeConfig, getDeviceConfig, RouterConfigSchema, type RouterConfig } from '../config/profile.js';
+import { getFleetStore, setActiveFleetDevice, type FleetStore } from '../config/fleet.js';
+import type { WireGuardProvisionResult } from '../safety/wireguard.js';
+import { createInitialWinboxState, type WinboxState } from './winbox-view.js';
+import { handleWinboxTabKey, loadActiveWinboxMenu, type WinboxControllerHost } from './winbox-controller.js';
+import { discoverMndpNeighbors, type MndpNeighbor } from '../client/mndp.js';
 
 export interface TuiDashboardOptions {
   device?: string;
@@ -74,7 +79,10 @@ export class TuiDashboard {
 
   // Top-Level View State: 'gateway' (Login / Router Selector) vs 'dashboard' (Full Sidebar TUI)
   private currentView: 'gateway' | 'dashboard' = 'gateway';
-  private gatewayMode: 'select' | 'add' = 'select';
+  private gatewayMode: 'select' | 'add' | 'neighbors' = 'select';
+  private neighbors: MndpNeighbor[] = [];
+  private selectedNeighborIndex = 0;
+  private isScanningNeighbors = false;
   private gatewayError: string | null = null;
   private isConnecting = false;
   private connectingTargetName = '';
@@ -109,7 +117,27 @@ export class TuiDashboard {
   private wizardResult: string | null = null;
   private wireguardResult: WireGuardProvisionResult | null = null;
   private auditFindings: AuditItem[] = [];
+  private auditSelectedIndex = 0;
   private isAuditing = false;
+
+  // Live Traffic, NOC Doctor, RouterOS v7 Hub & Overlays
+  private trafficSamples: LiveTrafficSample[] = [];
+  private isLoadingTraffic = false;
+  private isDiagnosing = false;
+  private nocReport: NocReport | null = null;
+  private nocMode: 'findings' | 'logs' = 'findings';
+  private nocSelectedIndex = 0;
+  private v7SubTab: V7SubTab = 'wireguard';
+  private v7SelectedIndex = 0;
+  private isLoadingV7 = false;
+  private v7Snapshot: V7HubSnapshot | null = null;
+  private lastActionResult: string | null = null;
+  private pendingMutation: PendingSafeMutation | null = null;
+  private paletteOpen = false;
+  private paletteQuery = '';
+  private paletteIndex = 0;
+  private showHelp = false;
+  private winboxState: WinboxState = createInitialWinboxState();
 
   constructor(options: TuiDashboardOptions = {}) {
     this.screen = options.screen ?? new TerminalScreen();
@@ -226,7 +254,15 @@ export class TuiDashboard {
       this.routerConfig = config;
       this.targetName = dev.name;
       this.auditFindings = [];
+      this.auditSelectedIndex = 0;
       this.isAuditing = false;
+      this.trafficSamples = [];
+      this.nocReport = null;
+      this.nocSelectedIndex = 0;
+      this.v7Snapshot = null;
+      this.v7SelectedIndex = 0;
+      this.pendingMutation = null;
+      this.lastActionResult = null;
       this.currentView = 'dashboard';
       this.resetWizardState();
       this.activeTab = 'telemetry';
@@ -249,28 +285,7 @@ export class TuiDashboard {
   }
 
   private async submitAddRouterForm(): Promise<void> {
-    const name = (this.addRouterForm.name || `router-${Date.now().toString(36)}`).trim();
-    const host = (this.addRouterForm.host || '192.168.88.1').trim();
-    const preferBinary = Boolean(this.addRouterForm.preferBinary);
-    const portText = this.addRouterForm.port.trim();
-    if (!/^\d+$/.test(portText)) throw new Error('Port must be an integer between 1 and 65535');
-    const port = Number(portText);
-    loadRouterConfig({ host, user: (this.addRouterForm.user || 'admin').trim(), password: this.addRouterForm.password, restPort: port });
-    const user = (this.addRouterForm.user || 'admin').trim();
-    const password = this.addRouterForm.password;
-    const model = (this.addRouterForm.model || 'MikroTik E60iUGS').trim();
-
-    const newDev = addFleetDevice({
-      name,
-      host,
-      port,
-      user,
-      password,
-      model,
-      preferBinary,
-      useSsl: preferBinary ? port === 8729 : port === 443 || port === 8443,
-    });
-
+    const newDev = saveAddRouterForm(this.addRouterForm);
     this.fleetStore = getFleetStore();
     if (this.wizardMode === 'add-router') { this.wizardMode = null; this.focus = 'content'; }
     await this.attemptConnectDevice(newDev);
@@ -285,6 +300,10 @@ export class TuiDashboard {
       set fleetStore(v) { self.fleetStore = v; },
       get selectedFleetIndex() { return self.selectedFleetIndex; },
       set selectedFleetIndex(v) { self.selectedFleetIndex = v; },
+      get neighbors() { return self.neighbors; },
+      get selectedNeighborIndex() { return self.selectedNeighborIndex; },
+      set selectedNeighborIndex(v) { self.selectedNeighborIndex = v; },
+      get isScanningNeighbors() { return self.isScanningNeighbors; },
       get gatewayError() { return self.gatewayError; },
       set gatewayError(v) { self.gatewayError = v; },
       get addRouterField() { return self.addRouterField; },
@@ -296,6 +315,7 @@ export class TuiDashboard {
       stop: () => self.stop(),
       render: () => self.render(),
       runAction: (action) => self.runAction(action),
+      scanNeighbors: async () => { self.isScanningNeighbors = true; self.render(); try { self.neighbors = await discoverMndpNeighbors(); self.selectedNeighborIndex = 0; } finally { self.isScanningNeighbors = false; self.render(); } },
       attemptConnectDevice: (dev) => self.attemptConnectDevice(dev),
       submitAddRouterForm: () => self.submitAddRouterForm(),
     }, key);
@@ -304,24 +324,27 @@ export class TuiDashboard {
   private setupKeyBindings(): void {
     this.screen.onKey((key) => this.runAction(async () => {
       if (key.ctrl && key.name === 'q') { this.stop(); return; }
+      if (this.pendingMutation) { await handlePendingMutationKey(this.getNocHost(), key); return; }
+      if (this.showHelp) {
+        if (key.name === 'escape' || key.sequence === '?' || key.name === 'return') { this.showHelp = false; this.render(); }
+        return;
+      }
+      if (this.paletteOpen) { await handlePaletteKey(this.getNocHost(), key); return; }
       if (this.form) { await this.handleFormKey(key); return; }
       if (this.currentView === 'gateway' && key.ctrl && key.name === 'o') {
         this.offline = true; this.revision++; this.connectionStatus = 'offline'; this.targetName = 'Offline tools';
         this.currentView = 'dashboard'; this.render(); return;
       }
-      // If currently on Gateway screen, route all keystrokes to Gateway handler!
       if (this.currentView === 'gateway') {
         this.handleGatewayKey(key);
         return;
       }
 
-      // Quit from Dashboard
       if (key.name === 'q' && this.focus !== 'wizard') {
         this.stop();
         return;
       }
 
-      // Switch Router / Logout back to Gateway screen
       if ((key.name === 'l' || key.name === 'L') && this.focus !== 'wizard') {
         if (this.offline) { this.uiError = 'Restart without --offline to connect to a router.'; this.render(); return; }
         this.revision++;
@@ -334,25 +357,32 @@ export class TuiDashboard {
         return;
       }
 
-      // If in Add-Router Wizard, handle form input characters
       if (this.focus === 'wizard' && this.wizardMode === 'add-router') {
         this.handleAddRouterKey(key);
         return;
       }
 
-
       if (this.focus === 'content' && this.activeTab === 'hotspot' && /^[1-4]$/.test(key.name)) { this.handleHotspotWizardKey(key); return; }
+      if (this.focus === 'content' && this.activeTab === 'v7hub' && /^[1-5]$/.test(key.name)) { await handleV7TabKey(this.getNocHost(), key); return; }
 
-      // Tab navigation
+      if (this.focus !== 'wizard' && (key.sequence === '/' || (key.ctrl && key.name === 'k'))) {
+        this.paletteOpen = true; this.paletteQuery = ''; this.paletteIndex = 0; this.render(); return;
+      }
+      if (this.focus !== 'wizard' && key.sequence === '?') {
+        this.showHelp = !this.showHelp; this.render(); return;
+      }
+      if (this.focus !== 'wizard' && key.name === 'b') {
+        triggerQuickRollback(this.getNocHost()); return;
+      }
+
       if (key.name === 'tab') {
         this.focus = this.focus === 'nav' ? 'content' : 'nav';
         this.render();
         return;
       }
 
-      // Numeric shortcuts (1 - 9)
-      if (this.focus !== 'wizard' && key.name && /^[1-9]$/.test(key.name)) {
-        const idx = parseInt(key.name, 10) - 1;
+      if (this.focus !== 'wizard' && (key.name === '0' || key.name === 'v' || key.name === 'w' || (key.name && /^[1-9]$/.test(key.name)))) {
+        const idx = key.name === '0' ? 9 : key.name === 'v' ? 10 : key.name === 'w' ? 11 : parseInt(key.name, 10) - 1;
         const targetNav = NAV_ITEMS[idx];
         if (targetNav) {
           this.selectedNavIndex = idx;
@@ -363,9 +393,12 @@ export class TuiDashboard {
         }
       }
 
-      // Refresh shortcut
       if (key.name === 'r' && this.focus !== 'wizard') {
-        this.runAction(() => this.fetchSystemTelemetry());
+        if (this.activeTab === 'monitor' && !this.offline) this.runAction(() => pollLiveTraffic(this.getNocHost()));
+        else if (this.activeTab === 'noc' && !this.offline) this.runAction(() => runNocDiagnose(this.getNocHost()));
+        else if (this.activeTab === 'v7hub' && !this.offline) this.runAction(() => loadV7Hub(this.getNocHost()));
+        else if (this.activeTab === 'winbox' && !this.offline) this.runAction(() => loadActiveWinboxMenu(this.getWinboxHost()));
+        else this.runAction(() => this.fetchSystemTelemetry());
         return;
       }
 
@@ -417,70 +450,63 @@ export class TuiDashboard {
 
     if (key.name === 'e' && this.artifacts.length) { this.openExportForm(); return; }
     if (this.activeTab === 'linter') { this.handleLinterKey(key); return; }
-    if (this.activeTab === 'fleet') {
-      this.handleFleetKey(key);
-    } else if (this.activeTab === 'pcc') {
-      this.handlePccWizardKey(key);
-    } else if (this.activeTab === 'wireguard') {
-      this.runAction(() => this.handleWireguardWizardKey(key));
-    } else if (this.activeTab === 'hotspot') {
-      this.handleHotspotWizardKey(key);
-    } else if (this.activeTab === 'audit') {
-      this.runAction(() => this.handleAuditKey(key));
-    }
+    if (this.activeTab === 'fleet') this.handleFleetKey(key);
+    else if (this.activeTab === 'pcc') this.handlePccWizardKey(key);
+    else if (this.activeTab === 'wireguard') this.runAction(() => this.handleWireguardWizardKey(key));
+    else if (this.activeTab === 'hotspot') this.handleHotspotWizardKey(key);
+    else if (this.activeTab === 'audit') this.runAction(() => handleAuditTabKey(this.getNocHost(), key));
+    else if (this.activeTab === 'monitor') {
+      if (['return', 'enter', 'space'].includes(key.name) && !this.offline) this.runAction(() => pollLiveTraffic(this.getNocHost()));
+    } else if (this.activeTab === 'noc') this.runAction(() => handleNocTabKey(this.getNocHost(), key));
+    else if (this.activeTab === 'v7hub') this.runAction(() => handleV7TabKey(this.getNocHost(), key));
+    else if (this.activeTab === 'winbox') this.runAction(() => handleWinboxTabKey(this.getWinboxHost(), key));
+  }
+
+  private getWinboxHost(): WinboxControllerHost {
+    const self = this;
+    return {
+      get offline() { return self.offline; },
+      get routerConfig() { return self.routerConfig; },
+      get targetName() { return self.targetName; },
+      get winboxState() { return self.winboxState; },
+      get pendingMutation() { return self.pendingMutation; },
+      set pendingMutation(v) { self.pendingMutation = v; },
+      get uiError() { return self.uiError; },
+      set uiError(v) { self.uiError = v; },
+      getRevision: () => self.revision,
+      isAlive: (rev) => self.isRunning && rev === self.revision,
+      trackConnection: (conn) => { self.connections.add(conn); },
+      closeConnection: (conn) => self.closeConnection(conn),
+      openForm: (title, fields, submit) => self.openForm(title, fields, submit),
+      render: () => self.render(),
+    };
   }
 
   private handleFleetKey(key: { name: string }): void {
-    if (this.offline) { this.uiError = 'Restart without --offline to manage router credentials.'; this.render(); return; }
-    const devices = this.fleetStore.devices;
-
-    // Up / Down in Fleet table
-    if (key.name === 'up' || key.name === 'k') {
-      if (devices.length > 0) {
-        this.selectedFleetIndex = (this.selectedFleetIndex - 1 + devices.length) % devices.length;
-        this.render();
-      }
-    } else if (key.name === 'down' || key.name === 'j') {
-      if (devices.length > 0) {
-        this.selectedFleetIndex = (this.selectedFleetIndex + 1) % devices.length;
-        this.render();
-      }
-    } else if (key.name === 's' || key.name === 'return' || key.name === 'enter') {
-      // Switch active target router and open Telemetry Dashboard
-      const targetDev = devices[this.selectedFleetIndex];
-      if (targetDev) {
-        this.runAction(() => this.attemptConnectDevice(targetDev));
-      }
-    } else if (key.name === 'a') {
-      // Open Add Router Form Wizard
-      this.focus = 'wizard';
-      this.wizardMode = 'add-router';
-      this.addRouterField = 0;
-      this.addRouterForm = {
-        name: `router-${(devices.length + 1).toString()}`,
-        host: '192.168.88.1',
-        port: '443',
-        user: 'admin',
-        password: '',
-        model: 'E60iUGS',
-        preferBinary: false,
-      };
-      this.render();
-    } else if (key.name === 'd') {
-      // Delete selected router
-      const targetDev = devices[this.selectedFleetIndex];
-      if (targetDev && devices.length > 1) {
-        removeFleetDevice(targetDev.name);
-        this.fleetStore = getFleetStore();
-        this.selectedFleetIndex = Math.max(0, this.selectedFleetIndex - 1);
-        const active = getActiveFleetDevice();
-        if (active) {
-          this.routerConfig = fleetDeviceToRouterConfig(active);
-          this.runAction(() => this.fetchSystemTelemetry());
-        }
-        this.render();
-      }
-    }
+    const self = this;
+    triggerFleetKey({
+      get offline() { return self.offline; },
+      get fleetStore() { return self.fleetStore; },
+      set fleetStore(v) { self.fleetStore = v; },
+      get selectedFleetIndex() { return self.selectedFleetIndex; },
+      set selectedFleetIndex(v) { self.selectedFleetIndex = v; },
+      get routerConfig() { return self.routerConfig; },
+      set routerConfig(v) { self.routerConfig = v; },
+      get focus() { return self.focus; },
+      set focus(v) { self.focus = v; },
+      get wizardMode() { return self.wizardMode; },
+      set wizardMode(v) { self.wizardMode = v; },
+      get addRouterField() { return self.addRouterField; },
+      set addRouterField(v) { self.addRouterField = v; },
+      get addRouterForm() { return self.addRouterForm; },
+      set addRouterForm(v) { self.addRouterForm = v; },
+      get uiError() { return self.uiError; },
+      set uiError(v) { self.uiError = v; },
+      render: () => self.render(),
+      attemptConnectDevice: (dev) => self.attemptConnectDevice(dev),
+      fetchSystemTelemetry: () => self.fetchSystemTelemetry(),
+      runAction: (action) => self.runAction(action),
+    }, key.name);
   }
 
   private handleAddRouterKey(key: { name: string; sequence: string; ctrl?: boolean; shift?: boolean }): void {
@@ -523,119 +549,110 @@ export class TuiDashboard {
     });
   }
 
+  private getWizardHost(): WizardHost {
+    const self = this;
+    return {
+      get wizardData() { return self.wizardData; },
+      set wizardData(v) { self.wizardData = v; },
+      get wizardResult() { return self.wizardResult; },
+      set wizardResult(v) { self.wizardResult = v; },
+      get wireguardResult() { return self.wireguardResult; },
+      set wireguardResult(v) { self.wireguardResult = v; },
+      get artifacts() { return self.artifacts; },
+      set artifacts(v) { self.artifacts = v; },
+      get exportMessage() { return self.exportMessage; },
+      set exportMessage(v) { self.exportMessage = v; },
+      get lintResult() { return self.lintResult; },
+      set lintResult(v) { self.lintResult = v; },
+      get lintIndex() { return self.lintIndex; },
+      set lintIndex(v) { self.lintIndex = v; },
+      getRevision: () => self.revision,
+      isAlive: (rev) => self.isRunning && rev === self.revision,
+      render: () => self.render(),
+      openForm: (title, fields, submit) => self.openForm(title, fields, submit),
+    };
+  }
+
   private handlePccWizardKey(key: { name: string }): void {
-    if (!['w', 'return', 'enter'].includes(key.name)) return;
-    this.openForm('PCC generator — WAN rows: name:weight:gateway, separated by commas', [
-      { key: 'wans', label: 'WANs', value: this.wizardData.wans || 'ISP1:2:192.168.1.1,ISP2:1:192.168.2.1' },
-      { key: 'lan', label: 'LAN interface', value: this.wizardData.lan || 'bridge-lan' },
-      { key: 'classifier', label: 'Classifier', value: this.wizardData.classifier || 'both-addresses-and-ports' },
-    ], (values) => {
-      const wans = (values.wans || '').split(',').map((row) => {
-        const match = /^([^:]+):(\d+):(.+)$/.exec(row.trim());
-        if (!match) throw new Error('WAN format: ISP1:2:192.168.1.1,ISP2:1:192.168.2.1');
-        return { name: match[1], weight: Number(match[2]), gateway: match[3] };
-      });
-      const options = PccSchema.parse({ wans, lanInterface: values.lan, classifier: values.classifier });
-      const result = PccCalculator.calculate(options);
-      this.wizardData = values;
-      this.wizardResult = result.script;
-      this.artifacts = [{ name: 'pcc.rsc', content: result.script }];
-      this.exportMessage = `${result.totalStreams} streams: ${Object.entries(result.streamsPerWan).map(([name, streams]) => `${name}=${streams.length}`).join(', ')}`;
-    });
+    triggerPccWizard(this.getWizardHost(), key.name);
   }
 
   private async handleWireguardWizardKey(key: { name: string }): Promise<void> {
-    if (!['g', 'return', 'enter'].includes(key.name)) return;
-    this.openForm('WireGuard client — local provisioning only', [
-      { key: 'serverPublicKey', label: 'Server public key', value: this.wizardData.serverPublicKey || '' },
-      { key: 'clientName', label: 'Client name', value: this.wizardData.clientName || 'wg-client-phone' },
-      { key: 'clientIp', label: 'Client IP/CIDR', value: this.wizardData.clientIp || '10.10.0.2/32' },
-      { key: 'serverEndpoint', label: 'Server host:port', value: this.wizardData.serverEndpoint || 'vpn.example.com:13231' },
-      { key: 'interfaceName', label: 'Router interface', value: this.wizardData.interfaceName || 'wg0' },
-      { key: 'dns', label: 'DNS IPs', value: this.wizardData.dns || '10.10.0.1' },
-      { key: 'allowedIps', label: 'Allowed IPs', value: this.wizardData.allowedIps || '0.0.0.0/0, ::/0' },
-    ], async (values) => {
-      if (!WireGuardSchema.shape.serverPublicKey.safeParse(values.serverPublicKey).success) throw new Error('Enter a valid 44-character base64 server public key.');
-      const options = WireGuardSchema.parse(values);
-      const revision = this.revision;
-      const result = await WireGuardProvisioner.provisionClient(options);
-      if (!this.isRunning || revision !== this.revision) return;
-      this.wizardData = values; this.wireguardResult = result;
-      this.artifacts = [{ name: 'client.conf', content: result.clientConfig }, { name: 'router-peer.rsc', content: result.routerPeerCommand }];
-      this.exportMessage = 'Provisioning files contain private/preshared keys; stored with permission 0600.';
-    });
+    triggerWireguardWizard(this.getWizardHost(), key.name);
   }
 
   private handleHotspotWizardKey(key: { name: string }): void {
-    if (['1', '2', '3', '4'].includes(key.name)) {
-      const models: HotspotAuthModel[] = ['all-in-one', 'voucher', 'member', 'dual'];
-      this.wizardData.authModel = models[Number(key.name) - 1]!;
-      this.render(); return;
-    }
-    if (!['w', 'return', 'enter'].includes(key.name)) return;
-    this.openForm('Hotspot portal bundle', [
-      { key: 'venueName', label: 'Venue name', value: this.wizardData.venueName || 'Guest Wi-Fi' },
-      { key: 'model', label: 'Auth model', value: this.wizardData.authModel || 'all-in-one' },
-      { key: 'dnsName', label: 'Portal DNS name', value: this.wizardData.dnsName || 'wifi.venue.lan' },
-      { key: 'googleAuthUrl', label: 'HTTPS auth URL', value: this.wizardData.googleAuthUrl || '' },
-      { key: 'enableTrial', label: 'Trial (yes/no)', value: this.wizardData.enableTrial || 'no' },
-    ], (values) => {
-      if (!['yes', 'no'].includes(values.enableTrial || '')) throw new Error('Trial must be yes or no');
-      if (values.model === 'all-in-one' && !values.googleAuthUrl) throw new Error('All-in-one requires your HTTPS authentication URL; choose voucher/member/dual otherwise');
-      const options = HotspotSchema.parse({ ...values, googleAuthUrl: values.googleAuthUrl || undefined, enableTrial: values.enableTrial === 'yes' });
-      const result = HotspotPortalGenerator.generate(options);
-      this.wizardData = { ...values, authModel: options.model || 'all-in-one' };
-      this.wizardResult = `Auth Model: ${options.model?.toUpperCase()}\nLogin HTML: ${Buffer.byteLength(result.loginHtml)} bytes\nStatus HTML: ${Buffer.byteLength(result.statusHtml)} bytes`;
-      this.artifacts = [{ name: 'login.html', content: result.loginHtml }, { name: 'status.html', content: result.statusHtml }, { name: 'hotspot_config.rsc', content: result.routerOsScript }];
-      this.exportMessage = null;
-    });
+    triggerHotspotWizard(this.getWizardHost(), key.name);
   }
 
   private handleLinterKey(key: { name: string }): void {
-    if (key.name === 'down') this.lintIndex = Math.min((this.lintResult?.findings.length || 1) - 1, this.lintIndex + 1);
-    else if (key.name === 'up') this.lintIndex = Math.max(0, this.lintIndex - 1);
-    else if (['return', 'enter', 'o'].includes(key.name)) {
-      this.openForm('Offline configuration linter (maximum 128 KiB)', [{ key: 'path', label: '.rsc file', value: '' }], (values) => {
-        const result = lintLocalFile(values.path || '');
-        this.lintResult = result; this.lintIndex = 0;
-        this.artifacts = [{ name: 'lint-report.json', content: lintReport(result) }];
-        this.exportMessage = null;
-      });
-    }
-    this.render();
+    triggerLinterKey(this.getWizardHost(), key.name);
   }
 
-  private async handleAuditKey(key: { name: string }): Promise<void> {
-    if (this.offline) { this.uiError = 'Router audit requires a connection; use Config Linter for offline files.'; this.render(); return; }
-    if ((key.name === 'space' || key.name === 'return') && !this.isAuditing) {
-      this.isAuditing = true;
-      const revision = this.revision;
-      this.render();
-
-      const conn = new ConnectionManager(this.routerConfig);
-      this.connections.add(conn);
-      try {
-        const auditor = new SecurityAuditor(conn);
-        const report = await auditor.runFullAudit();
-        if (this.isRunning && revision === this.revision) this.auditFindings = report.items;
-      } catch (err) {
-        if (!this.isRunning || revision !== this.revision) return;
-        this.auditFindings = [
-          {
-            id: 'F-ERR',
-            pillar: 'Pillar 1: System Baseline',
-            title: 'Audit Connection Failed',
-            status: 'UNKNOWN',
-            detail: `Could not connect to router at ${this.routerConfig.host}: ${ConfigSanitizer.sanitizeText(err instanceof Error ? err.message : String(err))}`,
-            recommendation: '# Verify router IP, REST API port 443, and credentials in fleet.json or .env',
-          },
-        ];
-      } finally {
-        await this.closeConnection(conn);
-        if (revision === this.revision) this.isAuditing = false;
-        this.render();
-      }
-    }
+  private getNocHost(): NocControllerHost {
+    const self = this;
+    return {
+      get offline() { return self.offline; },
+      get routerConfig() { return self.routerConfig; },
+      get targetName() { return self.targetName; },
+      get activeTab() { return self.activeTab; },
+      set activeTab(v) { self.activeTab = v; },
+      get selectedNavIndex() { return self.selectedNavIndex; },
+      set selectedNavIndex(v) { self.selectedNavIndex = v; },
+      get focus() { return self.focus; },
+      set focus(v) { self.focus = v; },
+      get uiError() { return self.uiError; },
+      set uiError(v) { self.uiError = v; },
+      get exportMessage() { return self.exportMessage; },
+      set exportMessage(v) { self.exportMessage = v; },
+      get artifacts() { return self.artifacts; },
+      set artifacts(v) { self.artifacts = v; },
+      get isGenerating() { return self.isGenerating; },
+      set isGenerating(v) { self.isGenerating = v; },
+      get trafficSamples() { return self.trafficSamples; },
+      set trafficSamples(v) { self.trafficSamples = v; },
+      get isLoadingTraffic() { return self.isLoadingTraffic; },
+      set isLoadingTraffic(v) { self.isLoadingTraffic = v; },
+      get isDiagnosing() { return self.isDiagnosing; },
+      set isDiagnosing(v) { self.isDiagnosing = v; },
+      get nocReport() { return self.nocReport; },
+      set nocReport(v) { self.nocReport = v; },
+      get nocMode() { return self.nocMode; },
+      set nocMode(v) { self.nocMode = v; },
+      get nocSelectedIndex() { return self.nocSelectedIndex; },
+      set nocSelectedIndex(v) { self.nocSelectedIndex = v; },
+      get v7SubTab() { return self.v7SubTab; },
+      set v7SubTab(v) { self.v7SubTab = v; },
+      get v7SelectedIndex() { return self.v7SelectedIndex; },
+      set v7SelectedIndex(v) { self.v7SelectedIndex = v; },
+      get isLoadingV7() { return self.isLoadingV7; },
+      set isLoadingV7(v) { self.isLoadingV7 = v; },
+      get v7Snapshot() { return self.v7Snapshot; },
+      set v7Snapshot(v) { self.v7Snapshot = v; },
+      get lastActionResult() { return self.lastActionResult; },
+      set lastActionResult(v) { self.lastActionResult = v; },
+      get pendingMutation() { return self.pendingMutation; },
+      set pendingMutation(v) { self.pendingMutation = v; },
+      get paletteOpen() { return self.paletteOpen; },
+      set paletteOpen(v) { self.paletteOpen = v; },
+      get paletteQuery() { return self.paletteQuery; },
+      set paletteQuery(v) { self.paletteQuery = v; },
+      get paletteIndex() { return self.paletteIndex; },
+      set paletteIndex(v) { self.paletteIndex = v; },
+      get isAuditing() { return self.isAuditing; },
+      set isAuditing(v) { self.isAuditing = v; },
+      get auditFindings() { return self.auditFindings; },
+      set auditFindings(v) { self.auditFindings = v; },
+      get auditSelectedIndex() { return self.auditSelectedIndex; },
+      set auditSelectedIndex(v) { self.auditSelectedIndex = v; },
+      getRevision: () => self.revision,
+      isAlive: (rev) => self.isRunning && rev === self.revision,
+      trackConnection: (conn) => { self.connections.add(conn); },
+      closeConnection: (conn) => self.closeConnection(conn),
+      resetWizardState: () => self.resetWizardState(),
+      openForm: (title, fields, submit) => self.openForm(title, fields, submit),
+      render: () => self.render(),
+    };
   }
 
   /**
@@ -646,6 +663,9 @@ export class TuiDashboard {
       gatewayMode: this.gatewayMode,
       fleetStore: this.fleetStore,
       selectedFleetIndex: this.selectedFleetIndex,
+      neighbors: this.neighbors,
+      selectedNeighborIndex: this.selectedNeighborIndex,
+      isScanningNeighbors: this.isScanningNeighbors,
       isConnecting: this.isConnecting,
       connectingTargetName: this.connectingTargetName,
       gatewayError: this.gatewayError,
@@ -665,6 +685,18 @@ export class TuiDashboard {
       uptime: this.uptime,
       isAuditing: this.isAuditing,
       auditFindings: this.auditFindings,
+      auditSelectedIndex: this.auditSelectedIndex,
+      trafficSamples: this.trafficSamples,
+      isLoadingTraffic: this.isLoadingTraffic,
+      isDiagnosing: this.isDiagnosing,
+      nocReport: this.nocReport,
+      nocMode: this.nocMode,
+      nocSelectedIndex: this.nocSelectedIndex,
+      v7SubTab: this.v7SubTab,
+      v7SelectedIndex: this.v7SelectedIndex,
+      isLoadingV7: this.isLoadingV7,
+      v7Snapshot: this.v7Snapshot,
+      lastActionResult: this.lastActionResult,
       wizardResult: this.wizardResult,
       wireguardResult: this.wireguardResult,
       wizardData: this.wizardData,
@@ -675,6 +707,7 @@ export class TuiDashboard {
       addRouterField: this.addRouterField,
       lintResult: this.lintResult,
       lintIndex: this.lintIndex,
+      winboxState: this.winboxState,
     };
   }
 
@@ -715,38 +748,27 @@ export class TuiDashboard {
     if (this.artifacts.length && !this.form) lines.push('[e] Export bundle  [Enter] Edit/generate  [Esc] Reset');
     const activeItem = NAV_ITEMS[this.selectedNavIndex] || NAV_ITEMS[0]!;
 
-    if (this.form) lines.push(...this.form.lines(Math.max(1, height - lines.length - 7), width - 4));
+    if (this.pendingMutation) lines.push(...renderSafeMutationModal(this.pendingMutation, width));
+    else if (this.showHelp) lines.push(...renderHelpGuideLines(width));
+    else if (this.paletteOpen) lines.push(...renderCommandPaletteLines(this.paletteQuery, this.paletteIndex, this.offline, width));
+    else if (this.form) lines.push(...this.form.lines(Math.max(1, height - lines.length - 7), width - 4));
     else {
       const ctx = this.getTabContext();
-      switch (this.activeTab) {
-        case 'telemetry':
-          renderTelemetryContent(lines, width, ctx);
-          break;
-        case 'audit':
-          renderAuditContent(lines, ctx);
-          break;
-        case 'pcc':
-          renderPccContent(lines, ctx);
-          break;
-        case 'wireguard':
-          renderWireguardContent(lines, ctx);
-          break;
-        case 'hotspot':
-          renderHotspotContent(lines, ctx);
-          break;
-        case 'monitor':
-          renderMonitorContent(lines, ctx);
-          break;
-        case 'fleet':
-          renderFleetContent(lines, ctx);
-          break;
-        case 'linter':
-          renderLinterContent(lines, ctx);
-          break;
-        case 'profiles':
-          renderProfilesContent(lines);
-          break;
-      }
+      const renderers: Record<TuiTab, (out: string[], w: number, c: TabViewsContext) => void> = {
+        telemetry: renderTelemetryContent,
+        audit: (out, _w, c) => renderAuditContent(out, c),
+        pcc: (out, _w, c) => renderPccContent(out, c),
+        wireguard: (out, _w, c) => renderWireguardContent(out, c),
+        hotspot: (out, _w, c) => renderHotspotContent(out, c),
+        monitor: (out, _w, c) => renderMonitorContent(out, c),
+        fleet: (out, _w, c) => renderFleetContent(out, c),
+        linter: (out, _w, c) => renderLinterContent(out, c),
+        profiles: (out) => renderProfilesContent(out),
+        noc: renderNocDoctorContent,
+        v7hub: renderV7HubContent,
+        winbox: (out, w, c) => renderWinboxContent(out, w, c.offline, c.winboxState),
+      };
+      renderers[this.activeTab](lines, width, ctx);
     }
 
     this.screen.drawBox(4, startCol, height, width, {

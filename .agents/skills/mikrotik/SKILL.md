@@ -26,15 +26,16 @@ references:
   - references/log-triage-forensics.md
 ---
 
-# MikroTik RouterOS v7 AI Knowledge & Engineering Engine (The Brain)
+# MikroTik RouterOS v7 AI Knowledge & Engineering Engine v2.0 (The Brain)
 
-Production-grade architecture standards, deterministic networking runbooks, and certified rules powering the MikroTik NetDevOps Toolkit (`mtik`), Model Context Protocol server (`mtik-mcp`), and AI coding agents.
+Production-grade architecture standards, deterministic networking runbooks, and certified rules powering the MikroTik NetDevOps v2.0 Suite (`mtik` CLI/TUI, `mtik-mcp`, Pure-Rust `mtik-core`, and the Tauri v2 Desktop GUI).
 
 ---
 
 ## Runtime safety contract
 
-- Offline TUI (`mtik tui --offline`, or Ctrl+O from the gateway) provides editable PCC/WireGuard/Hotspot generators, local `.rsc` linting, and private new-directory exports without router requests. Live TUI traffic monitoring is deferred; never describe sample data as live.
+- Offline Mode (`mtik tui --offline`, `Ctrl+O` in TUI Gateway, or the Offline Guided Tools tab in Desktop GUI) provides editable PCC, WireGuard, and Hotspot generators, local `.rsc` linting, and private new-directory exports without router requests.
+- Live telemetry features (Live Interface Traffic Monitor, NOC Doctor diagnostics, Winbox 1:1 Menu Explorer, `ping`, `torch`, and MNDP UDP 5678 Neighbor Discovery) operate strictly against real RouterOS telemetry or explicit dummy/mock test harnesses — never present placeholder values as live metrics.
 - Public HTTP MCP exposes knowledge tools only. Never configure it as a router-management gateway; use the local stdio server for live operations.
 - CLI writes default to preview. `--apply` requires an interactive confirmation plus selected finding IDs or a manual reason. Raw exec/REST writes require an explicit rollback script.
 - Local MCP apply requires form elicitation. A client without elicitation must use dry-run and hand execution to an interactive CLI; `confirmed: true` is not supported.

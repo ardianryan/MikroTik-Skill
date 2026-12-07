@@ -6,6 +6,7 @@ import { registerCoreCommands } from './commands/core.js';
 import { registerNetworkCommands } from './commands/network.js';
 import { registerToolCommands } from './commands/tools.js';
 import { registerServerCommands } from './commands/server.js';
+import { registerNocCommands } from './commands/noc.js';
 import { runTui } from '../tui/index.js';
 import { getFleetDevice } from '../config/fleet.js';
 import { ConfigSanitizer } from '../safety/sanitizer.js';
@@ -19,7 +20,7 @@ program.hook('preAction', (_command, action) => {
 program
   .name('mtik')
   .description('MikroTik RouterOS v7 Production Automation & Management CLI')
-  .version('1.4.0')
+  .version('2.0.0')
   .option('-d, --device <name>', 'Target specific router from fleet inventory or profile')
   .option('--apply', 'Apply after interactive review', false)
   .option('--reason <text>', 'Reason for a manual mutation')
@@ -32,6 +33,7 @@ registerCoreCommands(program, ctx);
 registerNetworkCommands(program, ctx);
 registerToolCommands(program, ctx);
 registerServerCommands(program, ctx);
+registerNocCommands(program, ctx);
 
 if (process.argv.length <= 2 && process.stdin.isTTY) {
   runTui().catch((err) => {
@@ -45,7 +47,8 @@ if (process.argv.length <= 2 && process.stdin.isTTY) {
     'container', 'adlist', 'profile', 'install-mcp', 'mcp', 'template', 'generate',
     'exec', 'run', 'rest', 'prompt', 'serve', 'openapi', 'pcc', 'hotspot', 'wireguard',
     'migrate-filter', 'lint', 'devices', 'inventory', 'logs', 'poe', 'queue', 'wifi',
-    'wireless', 'tui', 'ui', 'fleet', 'help', '--help', '-h', '--version', '-V'
+    'wireless', 'tui', 'ui', 'fleet', 'login', 'use', 'fix', 'doctor', 'rollback',
+    'update', 'wg', 'wireguard-peers', 'netwatch', 'neighbors', 'mndp', 'ping', 'torch', 'help', '--help', '-h', '--version', '-V'
   ];
 
   if (!candidate.startsWith('-') && !knownCommands.includes(candidate)) {

@@ -4,6 +4,7 @@ import { MangleOrderEngine } from '../safety/order-engine.js';
 import { randomUUID } from 'node:crypto';
 import { guardMutation, type MutationOptions, type MutationSpec } from '../safety/mutation.js';
 import { AddressSchema, NameSchema, RateSchema, TextLabelSchema, ScriptSchema, quoteRouterOs } from '../safety/validation.js';
+import { buildMenuAddCommand, buildMenuSetCommand, validateRowId, validateWinboxMenuPath } from '../safety/winbox-catalog.js';
 import type { RouterConfig } from '../config/profile.js';
 import { RouterOsRestClient } from './rest-client.js';
 import { RouterOsBinaryClient } from './binary-client.js';
@@ -28,6 +29,14 @@ import type {
   QueueItem,
   WirelessClientItem,
   WebServerSettings,
+  SystemHealthSensor,
+  RouteItem,
+  NetwatchItem,
+  WireguardInterfaceItem,
+  WireguardPeerItem,
+  CertificateItem,
+  FileItem,
+  DhcpServerItem,
 } from './types.js';
 
 export class ConnectionManager {
@@ -406,7 +415,7 @@ export class ConnectionManager {
   async getLogs(options?: { topics?: string[]; limit?: number }): Promise<LogItem[]> {
     try {
       const limit = options?.limit || 50;
-      const res = await this.restRequest<LogItem[]>('/log', 'GET');
+      const res = await this.executeWithFallback((c) => c.getLogs(), (c) => c.getLogs());
       if (Array.isArray(res)) {
         let filtered = res;
         if (options?.topics && options.topics.length > 0) {
@@ -418,7 +427,7 @@ export class ConnectionManager {
         return ConfigSanitizer.sanitizeJson(filtered.slice(-limit));
       }
     } catch {
-      // Fallback
+      return [];
     }
     return [];
   }
@@ -481,6 +490,95 @@ export class ConnectionManager {
       (c) => c.getWebServerSettings(),
       (c) => c.getWebServerSettings()
     ).catch(() => null);
+  }
+
+  async getSystemHealth(): Promise<SystemHealthSensor[]> {
+    return this.executeWithFallback((c) => c.getSystemHealth(), (c) => c.getSystemHealth()).catch(() => []);
+  }
+
+  async getRoutes(): Promise<RouteItem[]> {
+    return this.executeWithFallback((c) => c.getRoutes(), (c) => c.getRoutes()).catch(() => []);
+  }
+
+  async getNetwatch(): Promise<NetwatchItem[]> {
+    return this.executeWithFallback((c) => c.getNetwatch(), (c) => c.getNetwatch()).catch(() => []);
+  }
+
+  async getWireguardInterfaces(): Promise<WireguardInterfaceItem[]> {
+    const items = await this.executeWithFallback((c) => c.getWireguardInterfaces(), (c) => c.getWireguardInterfaces()).catch(() => []);
+    return ConfigSanitizer.sanitizeJson(items);
+  }
+
+  async getWireguardPeers(): Promise<WireguardPeerItem[]> {
+    const peers = await this.executeWithFallback((c) => c.getWireguardPeers(), (c) => c.getWireguardPeers()).catch(() => []);
+    return ConfigSanitizer.sanitizeJson(peers);
+  }
+
+  async getCertificates(): Promise<CertificateItem[]> {
+    return this.executeWithFallback((c) => c.getCertificates(), (c) => c.getCertificates()).catch(() => []);
+  }
+
+  async getFiles(): Promise<FileItem[]> {
+    return this.executeWithFallback((c) => c.getFiles(), (c) => c.getFiles()).catch(() => []);
+  }
+
+  async getDhcpServers(): Promise<DhcpServerItem[]> {
+    return this.executeWithFallback((c) => c.getDhcpServers(), (c) => c.getDhcpServers()).catch(() => []);
+  }
+
+  async listMenu(menuPath: string): Promise<Array<Record<string, unknown>>> {
+    const clean = validateWinboxMenuPath(menuPath);
+    const rows = await this.executeWithFallback((c) => c.listMenu(clean), (c) => c.listMenu(clean));
+    return ConfigSanitizer.sanitizeJson(Array.isArray(rows) ? rows : []);
+  }
+
+  async addMenuRecord(menuPath: string, payload: Record<string, string>, rollback?: string): Promise<unknown> {
+    const clean = validateWinboxMenuPath(menuPath);
+    for (const [k, v] of Object.entries(payload)) {
+      NameSchema.parse(k);
+      TextLabelSchema.parse(v);
+    }
+    const command = buildMenuAddCommand(clean, payload);
+    return this.mutate(
+      { operation: 'addMenuRecord', parameters: { menuPath: clean, payload, command }, rollback },
+      () => this.writeOnce((c) => c.addMenuRecord(clean, payload), (c) => c.addMenuRecord(clean, payload))
+    );
+  }
+
+  async setMenuRecord(menuPath: string, id: string, patch: Record<string, string>, rollback?: string): Promise<unknown> {
+    const clean = validateWinboxMenuPath(menuPath);
+    const cleanId = validateRowId(id);
+    for (const [k, v] of Object.entries(patch)) {
+      NameSchema.parse(k);
+      TextLabelSchema.parse(v);
+    }
+    const command = buildMenuSetCommand(clean, cleanId, patch);
+    return this.mutate(
+      { operation: 'setMenuRecord', parameters: { menuPath: clean, id: cleanId, patch, command }, rollback },
+      () => this.writeOnce((c) => c.setMenuRecord(clean, cleanId, patch), (c) => c.setMenuRecord(clean, cleanId, patch))
+    );
+  }
+
+  async removeMenuRecord(menuPath: string, id: string, rollback?: string): Promise<unknown> {
+    const clean = validateWinboxMenuPath(menuPath);
+    const cleanId = validateRowId(id);
+    return this.mutate(
+      { operation: 'removeMenuRecord', parameters: { menuPath: clean, id: cleanId }, rollback },
+      () => this.writeOnce((c) => c.removeMenuRecord(clean, cleanId), (c) => c.removeMenuRecord(clean, cleanId))
+    );
+  }
+
+  async runPing(target: string, count: number = 4): Promise<Array<Record<string, unknown>>> {
+    const cleanTarget = AddressSchema.safeParse(target).success ? target : NameSchema.parse(target);
+    const boundedCount = Math.max(1, Math.min(10, Math.floor(count)));
+    const rows = await this.executeWithFallback((c) => c.runPing(cleanTarget, boundedCount), (c) => c.runPing(cleanTarget, boundedCount));
+    return ConfigSanitizer.sanitizeJson(Array.isArray(rows) ? rows : []);
+  }
+
+  async runTorch(iface: string): Promise<Array<Record<string, unknown>>> {
+    const cleanIface = NameSchema.parse(iface);
+    const rows = await this.executeWithFallback((c) => c.runTorch(cleanIface, '2s'), (c) => c.runTorch(cleanIface, '2s'));
+    return ConfigSanitizer.sanitizeJson(Array.isArray(rows) ? rows : []);
   }
 
   async restRequest<T>(endpoint: string, method: string = 'GET', body?: unknown): Promise<T> {

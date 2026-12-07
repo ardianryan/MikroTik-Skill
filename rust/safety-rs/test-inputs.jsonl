@@ -1,0 +1,53 @@
+{"fn":"buildMenuAddCommand","args":["/ip/address",{"address":"10.0.0.1/24","interface":"bridge-lan","comment":"LAN $1"}]}
+{"fn":"buildMenuRemoveCommand","args":["/ip/firewall/filter","*1A"]}
+{"fn":"buildMenuSetCommand","args":["/ip/firewall/filter","*1A",{"disabled":"yes"}]}
+{"fn":"buildMenuSetCommand","args":["/interface","*1",{"disabled":"yes"}]}
+{"fn":"buildMenuSetCommand","args":["/interface","*1",{"disabled":"false"}]}
+{"fn":"escapeHtml","args":["Cafe Retro"]}
+{"fn":"escapeHtml","args":["https://auth.yourvenue.com/login/google"]}
+{"fn":"escapeHtml","args":["Airport Lounge"]}
+{"fn":"escapeHtml","args":["High-Speed Wi-Fi"]}
+{"fn":"escapeHtml","args":["Hotel Asteria"]}
+{"fn":"escapeHtml","args":["Guest Wi-Fi"]}
+{"fn":"escapeHtml","args":["<img src=x onerror=alert(1)>"]}
+{"fn":"escapeHtml","args":["Office <Guest>"]}
+{"fn":"menuPathToCliPrefix","args":["/ip/address"]}
+{"fn":"menuPathToCliPrefix","args":["/ip/firewall/filter"]}
+{"fn":"menuPathToCliPrefix","args":["/interface"]}
+{"fn":"parsePccWanSpecs","args":["ISP1=2@192.0.2.1,ISP2=1@198.51.100.1"]}
+{"fn":"parsePccWanSpecs","args":["ISP1=100,ISP2=50"]}
+{"fn":"parsePccWanSpecs","args":["ISP1=0,ISP2=1"]}
+{"fn":"parsePccWanSpecs","args":["ISP1=-1,ISP2=1"]}
+{"fn":"parsePccWanSpecs","args":["ISP1=2oops,ISP2=1"]}
+{"fn":"parsePccWanSpecs","args":["ISP1=1.5,ISP2=1"]}
+{"fn":"parsePccWanSpecs","args":["ISP1=10001,ISP2=1"]}
+{"fn":"parsePccWanSpecs","args":["ISP1=2@192.0.2.1;evil,ISP2=1"]}
+{"fn":"parsePccWanSpecs","args":["ISP1=2,ISP1=1"]}
+{"fn":"parseRouterOsDurationSeconds","args":["45s"]}
+{"fn":"parseRouterOsDurationSeconds","args":["5m10s"]}
+{"fn":"parseRouterOsDurationSeconds","args":["1h2m3s"]}
+{"fn":"parseRouterOsDurationSeconds","args":["never"]}
+{"fn":"parseRouterOsDurationSeconds","args":["12m30s"]}
+{"fn":"quoteRouterOs","args":["bob"]}
+{"fn":"quoteRouterOs","args":["10.0.0.1/24"]}
+{"fn":"quoteRouterOs","args":["bridge-lan"]}
+{"fn":"quoteRouterOs","args":["LAN $1"]}
+{"fn":"quoteRouterOs","args":["yes"]}
+{"fn":"quoteRouterOs","args":["user-iphone"]}
+{"fn":"quoteRouterOs","args":["wg-client-phone"]}
+{"fn":"quoteRouterOs","args":["literal$\"\\"]}
+{"fn":"quoteRouterOs","args":["office-phone"]}
+{"fn":"quoteRouterOs","args":["false"]}
+{"fn":"quoteRouterOs","args":["shared user comment [mtik_9c959109f908469aad866903e11034bd]"]}
+{"fn":"schedulerStart","args":["2026-10-31","23:59:45"]}
+{"fn":"schedulerStart","args":["oct/31/2026","23:59:45"]}
+{"fn":"schedulerStart","args":["invalid","00:00:00"]}
+{"fn":"validateRowId","args":["*1A"]}
+{"fn":"validateRowId","args":["*1"]}
+{"fn":"validateWinboxMenuPath","args":["ip/address"]}
+{"fn":"validateWinboxMenuPath","args":["/routing/bgp/connection"]}
+{"fn":"validateWinboxMenuPath","args":["/ip/../system"]}
+{"fn":"validateWinboxMenuPath","args":["/ip/address; /system reboot"]}
+{"fn":"validateWinboxMenuPath","args":["/ip/address"]}
+{"fn":"validateWinboxMenuPath","args":["/ip/firewall/filter"]}
+{"fn":"validateWinboxMenuPath","args":["/interface"]}

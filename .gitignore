@@ -1,9 +1,14 @@
 # Build outputs
 dist/
+apps/desktop/dist/
+target/
+apps/desktop/src-tauri/target/
+rust/*/target/
 *.tsbuildinfo
 
 # Dependencies
 node_modules/
+apps/desktop/node_modules/
 .pnpm-store/
 
 # Sensitive environment credentials

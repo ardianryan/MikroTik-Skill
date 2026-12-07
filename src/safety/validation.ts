@@ -126,6 +126,9 @@ export const LocalSchemas = {
     .refine((v) => v.action !== 'power-cycle' || Boolean(v.interface), 'Interface is required'),
   mikrotik_manage_queues: z.object({ ...Controls, action: z.enum(['list', 'create-cake']), name: NameSchema.optional(), target: AddressSchema.optional(), upload: RateSchema.optional(), download: RateSchema.optional() }).strict()
     .refine((v) => v.action !== 'create-cake' || Boolean(v.name && v.target && v.upload && v.download), 'Queue parameters are required'),
+  mikrotik_noc_diagnose: z.object({ ...Controls }).strict(),
+  mikrotik_get_wireguard_peers: z.object({ ...Controls }).strict(),
+  mikrotik_list_rollback_points: z.object({ ...Controls }).strict(),
 } satisfies Record<string, z.ZodType>;
 
 export function parseLocalArgs(name: string, args: unknown): Record<string, unknown> {

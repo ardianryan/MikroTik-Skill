@@ -46,8 +46,6 @@ export class SecurityAuditor {
           if (
             ifaceLower.includes('wan') ||
             ifaceLower.includes('isp') ||
-            ifaceLower.includes('myrep') ||
-            ifaceLower.includes('biznet') ||
             ifaceLower.startsWith('ether1') ||
             ifaceLower.startsWith('pppoe') ||
             ifaceLower.startsWith('sfp')

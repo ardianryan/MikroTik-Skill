@@ -1,0 +1,9 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/mtik-core",
+]
+exclude = [
+  "rust/safety-rs",
+  "apps/desktop/src-tauri",
+]

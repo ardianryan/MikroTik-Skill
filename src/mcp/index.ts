@@ -21,12 +21,14 @@ import { WireGuardProvisioner } from '../safety/wireguard.js';
 import { RoutingMigrator } from '../safety/routing-migrator.js';
 import { RouterOsLinter } from '../safety/linter.js';
 import { HotspotPortalGenerator } from '../safety/hotspot-generator.js';
+import { NocDoctor } from '../safety/noc-doctor.js';
+import { listRollbackEntries } from '../safety/rollback-journal.js';
 
 export function createLocalMcpServer(): Server {
 const server = new Server(
   {
     name: 'mikrotik-skill',
-    version: '1.1.2',
+    version: '2.0.0',
   },
   {
     capabilities: {
@@ -228,69 +230,22 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'mikrotik_calculate_pcc',
         description: 'Calculate mathematically normalized N-WAN asymmetric PCC load balancing configuration for RouterOS v7.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            wans: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  name: { type: 'string' },
-                  weight: { type: 'number' },
-                  gateway: { type: 'string' },
-                },
-                required: ['name'],
-              },
-              description: 'Array of WAN interfaces with optional weight and gateway',
-            },
-            lanInterface: { type: 'string', description: 'LAN interface name (default: bridge-lan)' },
-            classifier: {
-              type: 'string',
-              enum: ['both-addresses-and-ports', 'both-addresses', 'src-address', 'dst-address'],
-              description: 'PCC classifier type',
-            },
-          },
-          required: ['wans'],
-        },
+        inputSchema: { type: 'object', properties: {} },
       },
       {
         name: 'mikrotik_provision_wireguard',
         description: 'Generate Curve25519 Road-Warrior WireGuard peer keys, client .conf, router CLI commands, and QR code DataURLs.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            clientName: { type: 'string', description: 'Client identifier' },
-            clientIp: { type: 'string', description: 'Client VPN IP with CIDR (e.g. 10.10.0.2/24)' },
-            serverEndpoint: { type: 'string', description: 'Router public IP/hostname and port' },
-            serverPublicKey: { type: 'string', description: 'Router WireGuard public key' },
-            interfaceName: { type: 'string', description: 'WireGuard interface name on router' },
-            dns: { type: 'string', description: 'DNS server for client' },
-          },
-          required: ['clientName', 'clientIp', 'serverEndpoint', 'serverPublicKey'],
-        },
+        inputSchema: { type: 'object', properties: {} },
       },
       {
         name: 'mikrotik_migrate_filter',
         description: 'Transpile legacy RouterOS v6 routing filter rules to modern RouterOS v7 rule engine syntax (if ... then).',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            script: { type: 'string', description: 'Legacy RouterOS v6 /routing filter add commands' },
-          },
-          required: ['script'],
-        },
+        inputSchema: { type: 'object', properties: {} },
       },
       {
         name: 'mikrotik_lint_config',
         description: 'Perform static security audit and credential leak detection on RouterOS v7 .rsc scripts completely offline.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            script: { type: 'string', description: 'RouterOS .rsc script content to inspect' },
-          },
-          required: ['script'],
-        },
+        inputSchema: { type: 'object', properties: {} },
       },
       {
         name: 'mikrotik_list_devices',
@@ -383,15 +338,22 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'mikrotik_get_wireless_clients',
         description: 'List connected WiFi clients across RouterOS v7 wifiwave2/wifi or legacy wireless registration tables with signal/tx-rate diagnostics.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            targetDevice: {
-              type: 'string',
-              description: 'Target device name from inventory.yml (defaults to primary router)',
-            },
-          },
-        },
+        inputSchema: { type: 'object', properties: {} },
+      },
+      {
+        name: 'mikrotik_noc_diagnose',
+        description: 'Run automated NOC failure & error audit across hardware thermals, crash dumps, brute-force/rogue-DHCP logs, link flaps, FastTrack conflicts, WireGuard peers, Netwatch, and containers.',
+        inputSchema: { type: 'object', properties: {} },
+      },
+      {
+        name: 'mikrotik_get_wireguard_peers',
+        description: 'List active WireGuard interfaces and peer handshake health (public keys only; secrets sanitized).',
+        inputSchema: { type: 'object', properties: {} },
+      },
+      {
+        name: 'mikrotik_list_rollback_points',
+        description: 'List locally recorded Quick Rollback recovery entries for the active router.',
+        inputSchema: { type: 'object', properties: {} },
       },
     ].map((tool) => ({ ...tool, inputSchema: toolInputSchema(tool.name, true) })),
   };
@@ -758,6 +720,21 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         return {
           content: [{ type: 'text', text: JSON.stringify(clients, null, 2) }],
         };
+      }
+
+      case 'mikrotik_noc_diagnose': {
+        const report = await NocDoctor.diagnose(conn);
+        return { content: [{ type: 'text', text: JSON.stringify(report, null, 2) }] };
+      }
+
+      case 'mikrotik_get_wireguard_peers': {
+        const [interfaces, peers] = await Promise.all([conn.getWireguardInterfaces(), conn.getWireguardPeers()]);
+        return { content: [{ type: 'text', text: JSON.stringify({ interfaces, peers }, null, 2) }] };
+      }
+
+      case 'mikrotik_list_rollback_points': {
+        const entries = listRollbackEntries(config.host);
+        return { content: [{ type: 'text', text: JSON.stringify(entries, null, 2) }] };
       }
 
       default:

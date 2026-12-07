@@ -9,6 +9,8 @@ export interface SystemResource {
   'cpu-count'?: number | string;
   'free-hdd-space'?: number | string;
   'total-hdd-space'?: number | string;
+  'bad-blocks'?: number | string;
+  'architecture-name'?: string;
   board?: string;
   platform?: string;
 }
@@ -85,6 +87,7 @@ export interface FirewallFilterRule {
   'in-interface'?: string;
   'in-interface-list'?: string;
   'connection-state'?: string;
+  'connection-mark'?: string;
 }
 
 export interface IpService {
@@ -111,6 +114,8 @@ export interface DnsSettings {
   servers?: string;
   'allow-remote-requests'?: boolean | string;
   'cache-size'?: string;
+  'use-doh-server'?: string;
+  'verify-doh-cert'?: boolean | string;
 }
 
 export interface InterfaceItem {
@@ -121,6 +126,11 @@ export interface InterfaceItem {
   disabled?: boolean | string;
   comment?: string;
   macAddress?: string;
+  'link-downs'?: number | string;
+  'rx-error'?: number | string;
+  'tx-error'?: number | string;
+  'rx-drop'?: number | string;
+  'tx-drop'?: number | string;
 }
 
 export interface BridgeItem {
@@ -241,4 +251,85 @@ export interface WirelessClientItem {
   'rx-rate'?: string;
   uptime?: string;
   comment?: string;
+}
+
+export interface SystemHealthSensor {
+  '.id'?: string;
+  name?: string;
+  value?: number | string;
+  type?: string;
+  temperature?: number | string;
+  voltage?: number | string;
+}
+
+export interface RouteItem {
+  '.id'?: string;
+  'dst-address'?: string;
+  gateway?: string;
+  'routing-table'?: string;
+  distance?: number | string;
+  active?: boolean | string;
+  disabled?: boolean | string;
+  comment?: string;
+}
+
+export interface NetwatchItem {
+  '.id'?: string;
+  host?: string;
+  type?: string;
+  status?: string;
+  disabled?: boolean | string;
+  since?: string;
+  comment?: string;
+}
+
+export interface WireguardInterfaceItem {
+  '.id'?: string;
+  name: string;
+  'listen-port'?: number | string;
+  mtu?: number | string;
+  'public-key'?: string;
+  disabled?: boolean | string;
+  running?: boolean | string;
+  comment?: string;
+}
+
+export interface WireguardPeerItem {
+  '.id'?: string;
+  interface?: string;
+  name?: string;
+  'public-key'?: string;
+  'allowed-address'?: string;
+  'endpoint-address'?: string;
+  'endpoint-port'?: number | string;
+  'last-handshake'?: string;
+  rx?: number | string;
+  tx?: number | string;
+  disabled?: boolean | string;
+  comment?: string;
+}
+
+export interface CertificateItem {
+  '.id'?: string;
+  name?: string;
+  'common-name'?: string;
+  'days-left'?: number | string;
+  expired?: boolean | string;
+  trusted?: boolean | string;
+}
+
+export interface FileItem {
+  '.id'?: string;
+  name?: string;
+  type?: string;
+  size?: number | string;
+}
+
+export interface DhcpServerItem {
+  '.id'?: string;
+  name?: string;
+  interface?: string;
+  'address-pool'?: string;
+  disabled?: boolean | string;
+  invalid?: boolean | string;
 }

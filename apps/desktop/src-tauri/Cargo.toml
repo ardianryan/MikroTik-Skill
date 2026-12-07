@@ -1,0 +1,18 @@
+[package]
+name = "mikrotik-desktop"
+version = "2.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Cross-platform Tauri v2 Desktop GUI for MikroTik NetDevOps & Winbox 1:1"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+mtik-core = { path = "../../../crates/mtik-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+
+[workspace]

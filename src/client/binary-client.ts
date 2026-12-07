@@ -47,6 +47,15 @@ import type {
   AdlistItem,
   InterfaceTrafficMonitor,
   WebServerSettings,
+  LogItem,
+  SystemHealthSensor,
+  RouteItem,
+  NetwatchItem,
+  WireguardInterfaceItem,
+  WireguardPeerItem,
+  CertificateItem,
+  FileItem,
+  DhcpServerItem,
 } from './types.js';
 
 export class RouterOsBinaryClient {
@@ -312,6 +321,84 @@ export class RouterOsBinaryClient {
     } catch {
       return null;
     }
+  }
+
+  async getLogs(): Promise<LogItem[]> {
+    return this.writeQuery<LogItem>('/log/print');
+  }
+
+  async getSystemHealth(): Promise<SystemHealthSensor[]> {
+    return this.writeQuery<SystemHealthSensor>('/system/health/print');
+  }
+
+  async getRoutes(): Promise<RouteItem[]> {
+    return this.writeQuery<RouteItem>('/ip/route/print');
+  }
+
+  async getNetwatch(): Promise<NetwatchItem[]> {
+    return this.writeQuery<NetwatchItem>('/tool/netwatch/print');
+  }
+
+  async getWireguardInterfaces(): Promise<WireguardInterfaceItem[]> {
+    return this.writeQuery<WireguardInterfaceItem>('/interface/wireguard/print');
+  }
+
+  async getWireguardPeers(): Promise<WireguardPeerItem[]> {
+    return this.writeQuery<WireguardPeerItem>('/interface/wireguard/peers/print');
+  }
+
+  async getCertificates(): Promise<CertificateItem[]> {
+    return this.writeQuery<CertificateItem>('/certificate/print');
+  }
+
+  async getFiles(): Promise<FileItem[]> {
+    return this.writeQuery<FileItem>('/file/print');
+  }
+
+  async getDhcpServers(): Promise<DhcpServerItem[]> {
+    return this.writeQuery<DhcpServerItem>('/ip/dhcp-server/print');
+  }
+
+  async listMenu(menuPath: string): Promise<Array<Record<string, unknown>>> {
+    const clean = menuPath.startsWith('/') ? menuPath : `/${menuPath}`;
+    return this.writeQuery<Record<string, unknown>>(`${clean}/print`);
+  }
+
+  async addMenuRecord(menuPath: string, payload: Record<string, string>): Promise<unknown> {
+    await this.connect();
+    if (!this.api) throw new Error('Not connected');
+    const clean = menuPath.startsWith('/') ? menuPath : `/${menuPath}`;
+    const parts: string[] = [`${clean}/add`];
+    for (const [k, v] of Object.entries(payload)) parts.push(`=${k}=${v}`);
+    return this.api.write(parts);
+  }
+
+  async setMenuRecord(menuPath: string, id: string, patch: Record<string, string>): Promise<unknown> {
+    await this.connect();
+    if (!this.api) throw new Error('Not connected');
+    const clean = menuPath.startsWith('/') ? menuPath : `/${menuPath}`;
+    const parts: string[] = [`${clean}/set`, `=numbers=${id}`];
+    for (const [k, v] of Object.entries(patch)) parts.push(`=${k}=${v}`);
+    return this.api.write(parts);
+  }
+
+  async removeMenuRecord(menuPath: string, id: string): Promise<unknown> {
+    await this.connect();
+    if (!this.api) throw new Error('Not connected');
+    const clean = menuPath.startsWith('/') ? menuPath : `/${menuPath}`;
+    return this.api.write([`${clean}/remove`, `=numbers=${id}`]);
+  }
+
+  async runPing(address: string, count: number = 4): Promise<Array<Record<string, unknown>>> {
+    await this.connect();
+    if (!this.api) throw new Error('Not connected');
+    return (await this.api.write(['/ping', `=address=${address}`, `=count=${count}`])) as Array<Record<string, unknown>>;
+  }
+
+  async runTorch(iface: string, duration: string = '2s'): Promise<Array<Record<string, unknown>>> {
+    await this.connect();
+    if (!this.api) throw new Error('Not connected');
+    return (await this.api.write(['/tool/torch', `=interface=${iface}`, `=duration=${duration}`])) as Array<Record<string, unknown>>;
   }
 
   async executeScript(script: string): Promise<unknown> {
